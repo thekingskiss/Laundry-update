@@ -217,6 +217,7 @@ PAGE = """
   .print-link{display:inline-block;background:#edf5f3;color:#17655f;border-radius:7px;padding:7px 9px;text-decoration:none;white-space:nowrap}
   .empty-state{text-align:center;padding:36px 16px;color:#637570}.empty-icon{font-size:32px;margin-bottom:8px}
   .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
+  .date-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   @media(max-width:760px){body{padding:18px 12px 32px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:static}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:minmax(0,1fr) 68px 90px 84px 34px;gap:5px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px}h1{font-size:24px}.brand-logo{width:85px;height:47px}}
   @media(max-width:430px){.item-row{grid-template-columns:minmax(0,1fr) 60px 78px 31px}.item-row .line-total{grid-column:1/4;text-align:right}.item-row .icon-button{grid-column:4;grid-row:1/3}}
@@ -254,11 +255,10 @@ PAGE = """
         <button type="button" class="outline-button" id="add-item">+ Add another item</button>
       </fieldset>
       <fieldset class="form-section"><legend>Dates &amp; notes</legend>
-        <label style="max-width:320px">Date received<input id="date-received" name="date_received" type="date" value="{{ today }}" required disabled>
-          <span class="pickup-help">Defaults to today. Turn off automatic date to choose another date.</span>
+        <label style="max-width:360px">Date received<div class="date-input-row"><input id="date-received" name="date_received" type="date" value="{{ today }}" required><button type="button" class="outline-button" id="received-date-today">Today</button></div>
+          <span class="pickup-help">Defaults to today. Choose another date to backdate an order.</span>
           <span class="field-error" id="date-received-error">Choose a date received.</span>
         </label>
-        <label class="consent"><input id="date-received-auto" type="checkbox" name="date_received_auto" value="1" checked>Use today's date automatically</label>
         <label style="max-width:320px">Expected pickup<input name="pickup_date" type="date">
           <span class="pickup-help">Expected pickup date. No automatic reminder is sent.</span>
         </label>
@@ -323,9 +323,10 @@ const rows = document.getElementById('item-rows');
 const currency = {{ currency|tojson }};
 const orderForm = document.getElementById('new-order-form');
 const receivedDateInput = document.getElementById('date-received');
-const receivedDateAuto = document.getElementById('date-received-auto');
-receivedDateAuto.addEventListener('change', () => {
-  receivedDateInput.disabled = receivedDateAuto.checked;
+const todayDate = {{ today|tojson }};
+document.getElementById('received-date-today').addEventListener('click', () => {
+  receivedDateInput.value = todayDate;
+  receivedDateInput.dispatchEvent(new Event('input', { bubbles: true }));
 });
 
 function addItemRow(initialItem = '') {
@@ -428,8 +429,7 @@ orderForm.addEventListener('submit', event => {
   showFieldError(name, document.getElementById('name-error'), nameError);
   showFieldError(phone, document.getElementById('phone-error'), phoneError);
   valid = !nameError && !phoneError;
-  const receivedDateError = receivedDateAuto.checked || receivedDateInput.value
-    ? '' : 'Choose the date received or turn on automatic date.';
+  const receivedDateError = receivedDateInput.value ? '' : 'Choose a date received.';
   showFieldError(receivedDateInput, document.getElementById('date-received-error'), receivedDateError);
   if (receivedDateError) valid = false;
   rows.querySelectorAll('.item-row').forEach(row => {
@@ -535,13 +535,14 @@ def add():
         return "Customer name is required.", 400
     if not phone_valid:
         return "Enter exactly 10 digits, or use +233 and 9 digits.", 400
-    if request.form.get("date_received_auto") == "1":
+    received_value = request.form.get("date_received", "").strip()
+    if not received_value:
         received_date = date.today().isoformat()
     else:
         try:
-            received_date = date.fromisoformat(request.form.get("date_received", "")).isoformat()
+            received_date = date.fromisoformat(received_value).isoformat()
         except ValueError:
-            return "Choose a valid date received or use today's date automatically.", 400
+            return "Choose a valid date received.", 400
 
     names = request.form.getlist("item_name[]")
     quantities = request.form.getlist("item_quantity[]")
