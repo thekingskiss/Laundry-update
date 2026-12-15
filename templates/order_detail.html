@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Order #{{ order.id }} · {{ shop }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='staff.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}"></head>
+<body><main class="wrap order-detail-page">
+<header class="topbar"><h1>🧺 {{ shop }} · Order #{{ order.id }}</h1><nav class="nav-links" aria-label="Main navigation">
+<a href="{{ url_for('index') }}">Orders</a><a href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a>
+</nav></header>
+<div class="detail-toolbar"><a class="button" href="{{ url_for('index') }}">← Back to orders</a><a class="button primary-link" target="_blank" href="{{ url_for('receipt', order_id=order.id) }}">Print receipt</a></div>
+<section class="detail-hero card">
+<div><p class="eyebrow">Order details</p><h2>Order #{{ order.id }}</h2><p class="muted">Received {{ order.date_received }}</p></div>
+<div class="hero-badges"><span class="status-badge status-{{ status_class }}">{{ order.status }}</span><span class="payment-badge {{ 'is-paid' if order.paid else 'is-unpaid' }}">{{ '✓ Paid' if order.paid else 'Unpaid' }}</span>{% if pickup_overdue %}<span class="overdue-badge">Overdue pickup</span>{% endif %}</div>
+</section>
+
+<div class="detail-grid">
+<section class="card detail-card"><h2>Customer</h2><dl class="detail-list">
+<div><dt>Name</dt><dd>{{ order.name }}</dd></div><div><dt>Phone</dt><dd><a href="tel:{{ order.phone }}">{{ order.phone }}</a></dd></div>
+<div><dt>Order updates</dt><dd>{{ 'WhatsApp/SMS consent given' if order.whatsapp_consent else 'No consent recorded' }}</dd></div>
+{% if staff_name %}<div><dt>Handled by</dt><dd>{{ staff_name }}</dd></div>{% endif %}
+</dl></section>
+
+<section class="card detail-card"><h2>Dates</h2><dl class="detail-list">
+<div><dt>Date received</dt><dd>{{ order.date_received }}</dd></div>
+<div><dt>Expected pickup</dt><dd>{{ order.pickup_date or 'Not set' }}{% if pickup_overdue %} <span class="overdue-badge">Overdue</span>{% endif %}</dd></div>
+<div><dt>Payment date</dt><dd>{{ order.paid_at[:10] if order.paid and order.paid_at else 'Not paid' }}</dd></div>
+</dl></section>
+
+<section class="card detail-card items-detail"><h2>Items · {{ order.quantity }} total</h2>
+<ul class="item-detail-list">{% for line in item_lines %}<li>{{ line }}</li>{% else %}<li>No item details saved.</li>{% endfor %}</ul>
+<div class="totals-detail">
+<div><span>Items subtotal</span><strong>{{ currency }}{{ '%.2f'|format(order.subtotal) }}</strong></div>
+{% if order.discount %}<div class="discount-line"><span>Discount</span><strong>−{{ currency }}{{ '%.2f'|format(order.discount) }}</strong></div>{% endif %}
+<div class="grand-total"><span>Total to pay</span><strong>{{ currency }}{{ '%.2f'|format(order.amount) }}</strong></div>
+</div></section>
+
+<section class="card detail-card"><h2>Payment</h2><dl class="detail-list">
+<div><dt>Status</dt><dd><span class="payment-badge {{ 'is-paid' if order.paid else 'is-unpaid' }}">{{ 'Paid' if order.paid else 'Unpaid' }}</span></dd></div>
+<div><dt>Method</dt><dd>{{ order.payment_method or 'Not selected' }}</dd></div>
+{% if order.paid %}<div><dt>Paid at</dt><dd>{{ order.payment_moment or 'Not recorded' }}</dd></div>{% if order.payment_reference %}<div><dt>Reference</dt><dd>{{ order.payment_reference }}</dd></div>{% endif %}{% else %}<div><dt>Payment due</dt><dd>At drop-off or pickup</dd></div>{% endif %}
+</dl></section>
+
+<section class="card detail-card"><h2>Notes</h2><p class="preserve-lines">{{ order.notes or 'No notes for this order.' }}</p></section>
+<section class="card detail-card"><h2>Last message</h2><p class="preserve-lines">{{ order.last_message or 'No message has been sent.' }}</p></section>
+</div>
+</main></body></html>

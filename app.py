@@ -6,7 +6,7 @@ from datetime import date, datetime
 from functools import wraps
 
 from dotenv import load_dotenv
-from flask import Flask, Response, redirect, render_template_string, request, url_for
+from flask import Flask, Response, redirect, render_template, render_template_string, request, url_for
 from twilio.rest import Client
 from staff_analytics import register_staff_pages
 
@@ -275,6 +275,7 @@ PAGE = """
   .paid-pill input{width:16px;height:16px;accent-color:#16864b}.unpaid{color:#9a5d00;background:#fff1cf;border-radius:999px;padding:5px 8px;font-size:11px;font-weight:700}
   .paid{color:#17643a;background:#dff5e7;border-radius:999px;padding:5px 8px;font-size:11px;font-weight:700}
   .print-link{display:inline-block;background:#edf5f3;color:#17655f;border-radius:7px;padding:7px 9px;text-decoration:none;white-space:nowrap}
+  .detail-link{color:#08776f;font-weight:750;text-decoration:none}.detail-link:hover{text-decoration:underline}.action-links{display:flex;gap:6px;flex-wrap:wrap}
   .empty-state{text-align:center;padding:36px 16px;color:#637570}.empty-icon{font-size:32px;margin-bottom:8px}
   .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
   .date-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
@@ -371,7 +372,7 @@ PAGE = """
 {% if not orders %}<tr><td colspan="12" class="empty-state"><div class="empty-icon">🧺</div>No orders yet. Add your first one above.</td></tr>{% endif %}
 {% for o in orders %}
 <tr class="order-row" data-status="{{ o.status }}" data-paid="{{ 'Paid' if o.paid else 'Unpaid' }}" data-search="{{ (o.id|string ~ ' ' ~ o.name ~ ' ' ~ o.phone)|lower }}">
-  <td>{{ o.id }}</td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{% if o.discount %}<small class="pay-sub">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }} · Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><br>{% endif %}{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
+  <td><a class="detail-link" href="{{ url_for('order_detail', order_id=o.id) }}">{{ o.id }}</a></td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{% if o.discount %}<small class="pay-sub">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }} · Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><br>{% endif %}{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
   <td>
     <form class="status-form" method="post" action="{{ url_for('set_status', order_id=o.id) }}">
       <select class="status-select status-{{ status_classes[o.status] }}" name="status" data-order-id="{{ o.id }}" data-order-paid="{{ o.paid }}" data-order-amount="{{ '%.2f'|format(o.amount) }}">
@@ -386,7 +387,7 @@ PAGE = """
     {% else %}<span class="unpaid">● Unpaid</span><span class="pay-sub">Due at pickup</span><button class="payment-button" type="button" data-record-payment data-order-id="{{ o.id }}" data-order-amount="{{ '%.2f'|format(o.amount) }}" data-method="{{ o.payment_method }}" data-moment="{{ o.payment_moment or 'Pickup' }}" data-reference="{{ o.payment_reference or '' }}">Record payment</button>{% endif %}
   </div></td>
   <td class="tag">{% if o.last_message and o.last_message.startswith('Not sent:') %}<span class="no-consent" title="{{ o.last_message }}">No consent</span>{% else %}{{ o.last_message }}{% endif %}</td>
-  <td><a class="print-link" href="{{ url_for('receipt', order_id=o.id) }}" target="_blank">Print receipt</a></td>
+  <td><div class="action-links"><a class="print-link" href="{{ url_for('order_detail', order_id=o.id) }}">View details</a><a class="print-link" href="{{ url_for('receipt', order_id=o.id) }}" target="_blank">Print receipt</a></div></td>
 </tr>
 {% endfor %}
 <tr id="no-search-results" hidden><td colspan="12" class="empty-state">No matching orders.</td></tr>
@@ -1006,6 +1007,33 @@ def undo_payment(order_id):
             result = send_update(updated)
             conn.execute("UPDATE orders SET last_message=? WHERE id=?", (result, order_id))
     return redirect(url_for("index"))
+
+
+@app.route("/order/<int:order_id>")
+@requires_login
+def order_detail(order_id):
+    with db() as conn:
+        order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+        if order is None:
+            return "Order not found.", 404
+        staff_name = None
+        if order["handled_by"]:
+            member = conn.execute(
+                "SELECT name FROM staff WHERE id=?", (order["handled_by"],)
+            ).fetchone()
+            staff_name = member["name"] if member else "Staff member no longer active"
+    item_lines = [line.strip() for line in (order["item"] or "").split(";") if line.strip()]
+    pickup_overdue = bool(
+        order["pickup_date"] and order["pickup_date"] < date.today().isoformat()
+        and order["status"] != "Completed"
+    )
+    return render_template(
+        "order_detail.html", order=order, item_lines=item_lines,
+        staff_name=staff_name, shop=SHOP, currency=CURRENCY,
+        pickup_overdue=pickup_overdue,
+        status_class={"Received": "received", "Washing": "washing", "Washed": "washed",
+                      "Ironing": "ironing", "Ready for pickup": "ready", "Completed": "completed"}.get(order["status"], "received"),
+    )
 
 
 @app.route("/receipt/<int:order_id>")
