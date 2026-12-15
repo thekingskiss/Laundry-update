@@ -225,7 +225,7 @@ PAGE = """
   .item-head{font-size:12px;font-weight:700;color:#657772;padding:0 4px 7px}
   .item-row{margin-bottom:8px}.item-row input{min-width:0}.item-row input[type=number]{text-align:right}
   .cell-stack{display:grid;gap:4px;min-width:0}.item-row .field-error{font-size:10px}
-  .pricing-detail{display:block;color:#667772;font-size:10px;line-height:1.25}
+  .pricing-detail{display:block;color:#667772;font-size:10px;line-height:1.25}.pricing-detail:empty{display:none}
   .line-total{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.icon-button{border:0;background:#fff1f0;color:#bd3d36;border-radius:50%;width:34px;height:34px;font-size:20px;cursor:pointer}
   .quick-picks{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.quick-picks button,.outline-button{border:1px solid #a8c7c2;background:#fff;color:#17655f;border-radius:8px;padding:8px 11px;cursor:pointer;font-size:13px}
   .quick-picks button:hover,.outline-button:hover{background:#eaf5f3}.order-summary{background:#edf7f5;border:1px solid #d3e9e5;border-radius:12px;padding:18px;align-self:start;position:sticky;top:16px}
@@ -493,7 +493,9 @@ async function requestPrice() {
       const priced = result.rows[index];
       row.querySelector('[name="unit_price[]"]').value = priced.unit_price.toFixed(2);
       row.querySelector('.line-total').textContent = `${currency}${priced.amount.toFixed(2)}`;
-      row.querySelector('.pricing-detail').textContent = priced.detail;
+      const detail = row.querySelector('.pricing-detail');
+      const repeatedUnitPrice = `${currency}${priced.unit_price.toFixed(2)} each`;
+      detail.textContent = priced.detail === repeatedUnitPrice ? '' : priced.detail;
     });
     document.getElementById('order-total').textContent = result.total.toFixed(2);
   } catch (problem) {
