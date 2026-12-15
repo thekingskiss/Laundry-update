@@ -283,6 +283,7 @@ PAGE = """
   .service-label{display:inline-block;color:#08776f;background:#e7f4f1;border-radius:999px;padding:3px 7px;font-size:10px;font-weight:750;white-space:nowrap;margin-bottom:4px}
   .item-preview{max-width:260px;font-size:12px;line-height:1.4}.item-preview-line{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item-more{display:inline-block;margin-top:3px;color:#08776f;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap}
   .empty-state{text-align:center;padding:36px 16px;color:#637570}.empty-icon{font-size:32px;margin-bottom:8px}
+  .order-pagination{display:flex;justify-content:center;align-items:center;gap:8px;padding:16px 4px 2px}.page-control,.page-dot{width:34px;height:34px;border:1px solid #cbd8d5;border-radius:50%;background:#fff;color:#17655f;cursor:pointer;font-weight:700}.page-dot{font-size:0;width:12px;height:12px;padding:0;background:#d5e2df;border-color:#d5e2df}.page-dot.active{width:24px;height:24px;font-size:12px;color:#fff;background:var(--teal);border-color:var(--teal)}.page-control:disabled{opacity:.4;cursor:default}.page-control[hidden],.order-pagination[hidden]{display:none}
   .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
   .date-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -403,6 +404,7 @@ PAGE = """
 </tbody>
 </table>
 </div>
+<nav id="order-pagination" class="order-pagination" aria-label="Order pages" hidden></nav>
 </section>
 <dialog id="payment-dialog"><form id="payment-dialog-form" class="pay-dialog" method="dialog"><h2 id="payment-dialog-title">Record payment</h2><p id="payment-dialog-warning" hidden></p><input type="hidden" name="order_id"><input type="hidden" name="complete_order" value="0"><label>Amount received</label><input name="amount" type="number" min="0" step="0.01" readonly><label>Payment method</label><div class="pay-methods">{% for method in payment_methods %}<input id="dlg-pm-{{ loop.index }}" type="radio" name="payment_method" value="{{ method }}" {{ 'checked' if loop.first }}><label for="dlg-pm-{{ loop.index }}">{% if method == 'Cash' %}💵{% elif method == 'MoMo' %}📱{% elif method == 'Bank transfer' %}🏦{% else %}💳{% endif %} {{ method }}</label>{% endfor %}</div><label>Paid at</label><div class="pay-methods"><input id="moment-drop" type="radio" name="payment_moment" value="Drop-off" checked><label for="moment-drop">Drop-off</label><input id="moment-pickup" type="radio" name="payment_moment" value="Pickup"><label for="moment-pickup">Pickup</label></div><label class="dialog-reference-field" hidden>Reference / transaction ID<input name="payment_reference" placeholder="Optional transaction reference"></label><div class="dialog-actions"><button class="dialog-cancel" value="cancel">Cancel</button><button class="dialog-confirm" id="payment-confirm" value="confirm">Confirm payment</button></div></form></dialog>
 <script>
@@ -671,32 +673,62 @@ orderForm.addEventListener('submit', event => {
 function quantityCellError(row) { return row.children[1].querySelector('.field-error'); }
 function priceCellError(row) { return row.children[2].querySelector('.field-error'); }
 
-document.getElementById('order-search').addEventListener('input', filterOrders);
 let activeStatus = 'All';
 let activePayment = 'All';
+let currentOrderPage = 0;
+const ordersPerPage = 10;
+document.getElementById('order-search').addEventListener('input', () => { currentOrderPage = 0; filterOrders(); });
 document.querySelectorAll('[aria-label="Filter orders by status"] .filter-tab').forEach(tab => tab.addEventListener('click', () => {
   document.querySelector('[aria-label="Filter orders by status"] .filter-tab.active')?.classList.remove('active');
   tab.classList.add('active');
   activeStatus = tab.dataset.status;
+  currentOrderPage = 0;
   filterOrders();
 }));
 document.querySelectorAll('.payment-filter').forEach(tab => tab.addEventListener('click', () => {
   document.querySelectorAll('.payment-filter').forEach(button => button.classList.remove('active'));
-  tab.classList.add('active'); activePayment = tab.dataset.payment; filterOrders();
+  tab.classList.add('active'); activePayment = tab.dataset.payment; currentOrderPage = 0; filterOrders();
 }));
 function filterOrders() {
   const query = document.getElementById('order-search').value.trim().toLowerCase();
-  let visible = 0;
-  document.querySelectorAll('.order-row').forEach(row => {
-    const matches = (activeStatus === 'All' || row.dataset.status === activeStatus)
+  const matches = [...document.querySelectorAll('.order-row')].filter(row => {
+    return (activeStatus === 'All' || row.dataset.status === activeStatus)
       && (activePayment === 'All' || row.dataset.paid === activePayment)
       && row.dataset.search.includes(query);
-    row.hidden = !matches;
-    if (matches) visible++;
   });
+  const pageCount = Math.ceil(matches.length / ordersPerPage);
+  currentOrderPage = Math.min(currentOrderPage, Math.max(0, pageCount - 1));
+  const pageRows = new Set(matches.slice(currentOrderPage * ordersPerPage, (currentOrderPage + 1) * ordersPerPage));
+  document.querySelectorAll('.order-row').forEach(row => { row.hidden = !pageRows.has(row); });
   const noResults = document.getElementById('no-search-results');
-  if (noResults) noResults.hidden = visible !== 0;
+  if (noResults) noResults.hidden = matches.length !== 0;
+  renderOrderPagination(pageCount);
 }
+function renderOrderPagination(pageCount) {
+  const pagination = document.getElementById('order-pagination');
+  pagination.replaceChildren();
+  if (pageCount <= 1) { pagination.hidden = true; return; }
+  pagination.hidden = false;
+  const previous = document.createElement('button');
+  previous.type = 'button'; previous.className = 'page-control'; previous.textContent = '‹';
+  previous.setAttribute('aria-label', 'Previous page'); previous.disabled = currentOrderPage === 0;
+  previous.addEventListener('click', () => { currentOrderPage--; filterOrders(); });
+  pagination.append(previous);
+  for (let page = 0; page < pageCount; page++) {
+    const dot = document.createElement('button');
+    dot.type = 'button'; dot.className = `page-dot${page === currentOrderPage ? ' active' : ''}`;
+    dot.textContent = String(page + 1); dot.setAttribute('aria-label', `Page ${page + 1}`);
+    dot.setAttribute('aria-current', page === currentOrderPage ? 'page' : 'false');
+    dot.addEventListener('click', () => { currentOrderPage = page; filterOrders(); });
+    pagination.append(dot);
+  }
+  const next = document.createElement('button');
+  next.type = 'button'; next.className = 'page-control'; next.textContent = '›';
+  next.setAttribute('aria-label', 'Next page'); next.disabled = currentOrderPage >= pageCount - 1;
+  next.addEventListener('click', () => { currentOrderPage++; filterOrders(); });
+  pagination.append(next);
+}
+filterOrders();
 </script>
 </body></html>
 """
