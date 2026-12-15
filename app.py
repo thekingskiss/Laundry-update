@@ -113,7 +113,8 @@ def init_db():
             conn.execute("ALTER TABLE orders ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
         conn.execute(
             "UPDATE orders SET date_received = date('now', 'localtime') "
-            "WHERE date_received IS NULL OR date_received = ''"
+            "WHERE date_received IS NULL OR TRIM(date_received) = '' "
+            "OR LOWER(TRIM(date_received)) = 'none'"
         )
 
 
@@ -184,7 +185,7 @@ PAGE = """
   .form-section legend{font-weight:700;padding:0 10px 0 0}.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   label{display:grid;gap:6px;font-size:13px;font-weight:650;color:#415651} input,button{font:inherit}
   input{width:100%;padding:10px 11px;border:1px solid #cbd8d5;border-radius:8px;background:#fff;color:#172b35;font-size:15px}
-  input:focus{outline:2px solid #77c7c0;border-color:var(--teal)}
+  input:focus{outline:2px solid #77c7c0;border-color:var(--teal)}input:disabled{background:#edf2f0;color:#526661}
   .pickup-help{font-size:12px;font-weight:400;color:#71817d;margin-top:-2px}
   .item-head,.item-row{display:grid;grid-template-columns:minmax(190px,2fr) 76px 120px 120px 40px;gap:9px;align-items:center}
   .item-head{font-size:12px;font-weight:700;color:#657772;padding:0 4px 7px}
@@ -252,7 +253,12 @@ PAGE = """
         </div>
         <button type="button" class="outline-button" id="add-item">+ Add another item</button>
       </fieldset>
-      <fieldset class="form-section"><legend>Pickup &amp; notes</legend>
+      <fieldset class="form-section"><legend>Dates &amp; notes</legend>
+        <label style="max-width:320px">Date received<input id="date-received" name="date_received" type="date" value="{{ today }}" required disabled>
+          <span class="pickup-help">Defaults to today. Turn off automatic date to choose another date.</span>
+          <span class="field-error" id="date-received-error">Choose a date received.</span>
+        </label>
+        <label class="consent"><input id="date-received-auto" type="checkbox" name="date_received_auto" value="1" checked>Use today's date automatically</label>
         <label style="max-width:320px">Expected pickup<input name="pickup_date" type="date">
           <span class="pickup-help">Expected pickup date. No automatic reminder is sent.</span>
         </label>
@@ -316,6 +322,11 @@ const catalog = {{ catalog|tojson }};
 const rows = document.getElementById('item-rows');
 const currency = {{ currency|tojson }};
 const orderForm = document.getElementById('new-order-form');
+const receivedDateInput = document.getElementById('date-received');
+const receivedDateAuto = document.getElementById('date-received-auto');
+receivedDateAuto.addEventListener('change', () => {
+  receivedDateInput.disabled = receivedDateAuto.checked;
+});
 
 function addItemRow(initialItem = '') {
   const row = document.createElement('div');
@@ -417,6 +428,10 @@ orderForm.addEventListener('submit', event => {
   showFieldError(name, document.getElementById('name-error'), nameError);
   showFieldError(phone, document.getElementById('phone-error'), phoneError);
   valid = !nameError && !phoneError;
+  const receivedDateError = receivedDateAuto.checked || receivedDateInput.value
+    ? '' : 'Choose the date received or turn on automatic date.';
+  showFieldError(receivedDateInput, document.getElementById('date-received-error'), receivedDateError);
+  if (receivedDateError) valid = false;
   rows.querySelectorAll('.item-row').forEach(row => {
     const item = row.querySelector('.item-search');
     const error = row.querySelector('.field-error');
@@ -520,6 +535,13 @@ def add():
         return "Customer name is required.", 400
     if not phone_valid:
         return "Enter exactly 10 digits, or use +233 and 9 digits.", 400
+    if request.form.get("date_received_auto") == "1":
+        received_date = date.today().isoformat()
+    else:
+        try:
+            received_date = date.fromisoformat(request.form.get("date_received", "")).isoformat()
+        except ValueError:
+            return "Choose a valid date received or use today's date automatically.", 400
 
     names = request.form.getlist("item_name[]")
     quantities = request.form.getlist("item_quantity[]")
@@ -547,14 +569,15 @@ def add():
 
     with db() as conn:
         cur = conn.execute(
-            "INSERT INTO orders (name, phone, item, quantity, amount, pickup_date, "
-            "whatsapp_consent, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO orders (name, phone, item, quantity, amount, date_received, pickup_date, "
+            "whatsapp_consent, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_name,
                 clean_phone(raw_phone),
                 "; ".join(lines),
                 total_quantity,
                 total,
+                received_date,
                 request.form.get("pickup_date") or None,
                 1 if request.form.get("whatsapp_consent") == "1" else 0,
                 request.form.get("notes", "").strip(),
