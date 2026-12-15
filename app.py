@@ -267,7 +267,7 @@ PAGE = """
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   @media(max-width:760px){body{padding:18px 12px 32px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:static}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:minmax(0,1fr) 68px 90px 84px 34px;gap:5px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px}h1{font-size:24px}.brand-logo{width:85px;height:47px}}
   @media(max-width:430px){.item-row{grid-template-columns:minmax(0,1fr) 60px 78px 31px}.item-row .line-total{grid-column:1/4;text-align:right}.item-row .icon-button{grid-column:4;grid-row:1/3}}
-</style></head><body>
+</style><link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}"></head><body>
 <header class="brand-header"><span class="brand-logo-wrap"><img class="brand-logo" src="{{ url_for('static', filename='mums-love-laundry-logo.png') }}" alt="Mum's Love Laundry logo"></span><h1>Orders</h1><nav class="nav-links" aria-label="Staff pages"><a href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a></nav></header>
 <section class="stats" aria-label="Today's overview">
   <div class="stat"><div class="stat-label">Orders today</div><div class="stat-value">{{ today_count }}</div></div>

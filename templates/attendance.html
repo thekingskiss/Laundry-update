@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Attendance · {{ shop }}</title><link rel="stylesheet" href="{{ url_for('static', filename='staff.css') }}"></head>
+<title>Attendance · {{ shop }}</title><link rel="stylesheet" href="{{ url_for('static', filename='staff.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}"></head>
 <body><main class="wrap">
 <header class="topbar"><h1>🧺 {{ shop }} · Attendance</h1><nav class="nav-links" aria-label="Main navigation">
 <a href="{{ url_for('index') }}">Orders</a><a class="active" href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a>
@@ -10,7 +10,7 @@
 <div class="stat"><small>Not clocked in</small><strong>{{ n_none }}</strong></div><div class="stat"><small>Late today</small><strong>{{ n_late }}</strong></div>
 </section>
 <section class="card"><div class="section-top"><h2>Today · {{ today }}</h2><span class="muted">Shift starts {{ shift }} · {{ grace }} minute grace</span></div>
-<div class="table-scroll"><table><thead><tr><th>Staff member</th><th>Status</th><th>Clock in</th><th>Clock out</th><th>Break time</th><th>Actions</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Staff member</th><th>Status</th><th>Clock in</th><th>Clock out</th><th>Break time</th><th>Actions</th></tr></thead><tbody>
 {% for person in rows %}<tr><td><strong>{{ person.name }}</strong>{% if person.role %}<br><small class="muted">{{ person.role }}</small>{% endif %}</td>
 <td><span class="pill {{ person.style }}">{{ person.label }}</span></td><td>{{ person.clock_in }}{% if person.late %} <span class="late">Late</span>{% endif %}</td><td>{{ person.clock_out }}</td><td>{{ person.break_time }}</td><td>
 {% if person.state == 'none' %}<form class="inline" method="post" action="{{ url_for('attendance_action', staff_id=person.id, action='in') }}"><button class="primary">Clock in</button></form>
@@ -19,7 +19,7 @@
 {% else %}<span class="muted">Shift ended</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="empty">No staff yet. Add your first team member below.</td></tr>{% endfor %}
 </tbody></table></div></section>
-<section class="card"><h2>Mid-work absences · Today</h2><div class="table-scroll"><table><thead><tr><th>Staff member</th><th>Left</th><th>Returned</th><th>Duration</th><th>Reason</th></tr></thead><tbody>
+<section class="card"><h2>Mid-work absences · Today</h2><div class="table-wrap"><table><thead><tr><th>Staff member</th><th>Left</th><th>Returned</th><th>Duration</th><th>Reason</th></tr></thead><tbody>
 {% for item in absences %}<tr><td>{{ item.name }}</td><td>{{ item.left }}</td><td>{{ item.returned }}</td><td>{{ item.duration }}</td><td>{{ item.reason }}</td></tr>
 {% else %}<tr><td colspan="5" class="empty">No mid-work absences recorded today.</td></tr>{% endfor %}
 </tbody></table></div></section>

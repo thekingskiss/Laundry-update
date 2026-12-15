@@ -1,0 +1,14 @@
+/* Shared image and teal overlay used across the app. */
+body{
+  background:linear-gradient(rgba(8,70,64,.78),rgba(8,70,64,.78)),
+    url('/static/laundry-bg.webp') center/cover no-repeat fixed;
+  min-height:100vh;
+}
+h1,.page-title,.topbar h1{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.25)}
+.period-note,.date-range{color:rgba(255,255,255,.88)}
+.card,.stat{background:rgba(255,255,255,.94);backdrop-filter:blur(6px)}
+.card{min-width:0}
+.split{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.table-wrap{min-width:0;overflow-x:auto}
+.nav-links a,.period-tabs a{background:rgba(255,255,255,.92)}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
