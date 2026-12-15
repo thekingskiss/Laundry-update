@@ -51,7 +51,7 @@ CATALOG = {
     "Curtains (Short)": (10, 10), "Curtains (Long)": (15, 15),
     "Office Dress (Female)": (10, 10), "Track Suit": (15, 15),
     "Wedding Dress Large": (150, 150), "Wedding Dress Small": (100, 120),
-    "Kaftan (3 Pieces)": (50, 50), "Kaftan (2 Piece)": (30, 30),
+    "Kaftan (3 Pieces)": (30, 30), "Kaftan (2 Piece)": (20, 20),
     "Sneakers": (20, 20), "Car Seat Covers": (20, 30), "Sofa Covers": (30, 50),
     "Bathroom Mat": (10, 20),
 }
