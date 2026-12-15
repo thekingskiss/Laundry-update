@@ -172,8 +172,8 @@ PAGE = """
   *{box-sizing:border-box} body{max-width:1250px;margin:0 auto;padding:28px 20px 48px}
   h1{font-size:28px;margin:0 0 22px} h2{font-size:19px;margin:0 0 18px} h3{font-size:16px;margin:0 0 14px}
   .brand-header{display:flex;align-items:center;gap:18px;margin-bottom:22px}.brand-header h1{margin:0}
-  .brand-logo-wrap{display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.97);border-radius:10px;padding:7px 12px}
-  .brand-logo{display:block;width:145px;height:78px;object-fit:contain}
+  .brand-logo-wrap{display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.97);border-radius:8px;padding:4px 7px}
+  .brand-logo{display:block;width:95px;height:52px;object-fit:contain}
   .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:24px}
   .stat,.card{background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px #203b3510;color:#172b35}
   .stat{padding:16px 18px}.stat-label{font-size:13px;color:#637570}.stat-value{font-size:25px;font-weight:750;margin-top:5px;color:#173c3a}
@@ -214,7 +214,7 @@ PAGE = """
   .empty-state{text-align:center;padding:36px 16px;color:#637570}.empty-icon{font-size:32px;margin-bottom:8px}
   .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-  @media(max-width:760px){body{padding:18px 12px 32px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:static}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:minmax(0,1fr) 68px 90px 84px 34px;gap:5px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px}h1{font-size:24px}.brand-logo{width:125px;height:68px}}
+  @media(max-width:760px){body{padding:18px 12px 32px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:static}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:minmax(0,1fr) 68px 90px 84px 34px;gap:5px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px}h1{font-size:24px}.brand-logo{width:85px;height:47px}}
   @media(max-width:430px){.item-row{grid-template-columns:minmax(0,1fr) 60px 78px 31px}.item-row .line-total{grid-column:1/4;text-align:right}.item-row .icon-button{grid-column:4;grid-row:1/3}}
 </style></head><body>
 <header class="brand-header"><span class="brand-logo-wrap"><img class="brand-logo" src="{{ url_for('static', filename='mums-love-laundry-logo.png') }}" alt="Mum's Love Laundry logo"></span><h1>Orders</h1></header>
