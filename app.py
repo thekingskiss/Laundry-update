@@ -392,6 +392,7 @@ document.getElementById('received-date-today').addEventListener('click', () => {
 });
 
 function addItemRow(initialItem = '') {
+  if (typeof initialItem !== 'string') initialItem = '';
   const row = document.createElement('div');
   row.className = 'item-row';
   const itemCell = document.createElement('div');
@@ -559,7 +560,7 @@ document.querySelectorAll('.status-select').forEach(select => select.addEventLis
   select.form.submit();
 }));
 
-document.getElementById('add-item').addEventListener('click', addItemRow);
+document.getElementById('add-item').addEventListener('click', () => addItemRow());
 document.querySelectorAll('.quick-picks [data-item]').forEach(button => {
   button.addEventListener('click', () => {
     const blank = [...rows.querySelectorAll('.item-search')].find(input => !input.value);
