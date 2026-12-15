@@ -41,13 +41,13 @@
 <section class="split">
 <article class="card"><h2>Outstanding by age · All time {{ currency }}{{ '%.2f'|format(outstanding) }}</h2><div class="age-grid">
 {% for bucket in age_buckets %}<div class="age-box"><small>{{ bucket.label }} · {{ bucket.count }} orders</small><strong>{{ currency }}{{ '%.2f'|format(bucket.total) }}</strong></div>{% endfor %}
-</div><h3>Oldest unpaid orders</h3><div class="table-wrap"><table><thead><tr><th>Order / customer</th><th>Phone</th><th>Age</th><th class="num">Amount</th></tr></thead><tbody>
+</div><h3>Oldest unpaid orders</h3><div class="table-wrap"><table class="fit-table"><thead><tr><th>Order / customer</th><th>Phone</th><th>Age</th><th class="num">Amount</th></tr></thead><tbody>
 {% for order in oldest_unpaid %}<tr><td>#{{ order.id }} · {{ order.name }}</td><td>{{ order.phone }}</td><td>{{ order.age }} days</td><td class="num">{{ currency }}{{ '%.2f'|format(order.amount) }}</td></tr>{% else %}<tr><td colspan="4" class="empty">No unpaid orders.</td></tr>{% endfor %}
 </tbody></table></div></article>
-<article class="card"><h2>Overdue pickups · Current</h2><div class="table-wrap"><table><thead><tr><th>Order / customer</th><th>Phone</th><th>Pickup date</th><th>Status</th></tr></thead><tbody>
+<article class="card"><h2>Overdue pickups · Current</h2><div class="table-wrap"><table class="fit-table"><thead><tr><th>Order / customer</th><th>Phone</th><th>Pickup date</th><th>Status</th></tr></thead><tbody>
 {% for order in overdue_pickups %}<tr><td>#{{ order.id }} · {{ order.name }}</td><td>{{ order.phone }}</td><td>{{ order.pickup_date }}</td><td>{{ order.status }}</td></tr>{% else %}<tr><td colspan="4" class="empty">No overdue pickups.</td></tr>{% endfor %}
-</tbody></table></div><h3>Ready on shelf over 7 days</h3><div class="table-wrap"><table><thead><tr><th>Order / customer</th><th>Phone</th><th>Since</th></tr></thead><tbody>
-{% for order in unclaimed %}<tr><td>#{{ order.id }} · {{ order.name }}</td><td>{{ order.phone }}</td><td>{{ order.since }}</td></tr>{% else %}<tr><td colspan="3" class="empty">No unclaimed laundry over 7 days.</td></tr>{% endfor %}
+</tbody></table></div><h3>Ready on shelf over 7 days</h3><p class="muted">GH₵10 per day starts on day 8 after the agreed pickup date. Update the date if the customer arranges an extension.</p><div class="table-wrap"><table class="fit-table"><thead><tr><th>Order / customer</th><th>Phone</th><th>Agreed pickup</th><th>Storage fee</th><th>Total due</th></tr></thead><tbody>
+{% for order in unclaimed %}<tr><td>#{{ order.id }} · {{ order.name }}</td><td>{{ order.phone }}</td><td>{{ order.since }}</td><td>{{ currency }}{{ '%.2f'|format(order.storage_fee) }} ({{ order.fee_days }} days)</td><td>{{ currency }}{{ '%.2f'|format(order.total_due) }}</td></tr>{% else %}<tr><td colspan="5" class="empty">No unclaimed laundry over 7 days.</td></tr>{% endfor %}
 </tbody></table></div></article>
 </section>
 

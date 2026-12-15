@@ -121,7 +121,8 @@ def _comparison(current, previous):
             "tone": "positive" if change > 0 else "negative"}
 
 
-def register_staff_pages(app, requires_login, database, shop, currency, catalog_names=()):
+def register_staff_pages(app, requires_login, database, shop, currency, catalog_names=(),
+                         storage_fee_per_day=10.0, storage_grace_days=7):
     """Register staff and analytics routes using the app's shared database and auth."""
     init_staff_tables(database)
     catalog_names = tuple(catalog_names)
@@ -417,6 +418,19 @@ def register_staff_pages(app, requires_login, database, shop, currency, catalog_
                 "SELECT id, name, phone, amount, date_received, pickup_date, status "
                 "FROM orders WHERE paid=0 ORDER BY date_received ASC, id ASC"
             ).fetchall()
+            for unpaid in unpaid_orders:
+                fee = 0.0
+                if unpaid["status"] == "Ready for pickup" and unpaid["pickup_date"]:
+                    days_overdue = max(
+                        0, (today - date.fromisoformat(unpaid["pickup_date"][:10])).days
+                    )
+                    fee = max(0, days_overdue - storage_grace_days) * storage_fee_per_day
+                outstanding += fee
+                received_day = date.fromisoformat(unpaid["date_received"][:10])
+                if start <= received_day <= end:
+                    period_outstanding += fee
+                elif previous_start <= received_day <= previous_end:
+                    previous_outstanding += fee
             age_buckets = [
                 {"label": "0–2 days", "total": 0.0, "count": 0},
                 {"label": "3–7 days", "total": 0.0, "count": 0},
@@ -427,25 +441,40 @@ def register_staff_pages(app, requires_login, database, shop, currency, catalog_
                 received = date.fromisoformat(unpaid["date_received"][:10])
                 age = max(0, (today - received).days)
                 bucket = age_buckets[0 if age <= 2 else 1 if age <= 7 else 2]
-                bucket["total"] += unpaid["amount"]
+                fee = 0.0
+                if unpaid["status"] == "Ready for pickup" and unpaid["pickup_date"]:
+                    days_overdue = max(
+                        0, (today - date.fromisoformat(unpaid["pickup_date"][:10])).days
+                    )
+                    fee = max(0, days_overdue - storage_grace_days) * storage_fee_per_day
+                amount_due = unpaid["amount"] + fee
+                bucket["total"] += amount_due
                 bucket["count"] += 1
-                if len(oldest_unpaid) < 8:
-                    oldest_unpaid.append({
-                        "id": unpaid["id"], "name": unpaid["name"], "phone": unpaid["phone"],
-                        "amount": unpaid["amount"], "age": age,
-                    })
+                oldest_unpaid.append({
+                    "id": unpaid["id"], "name": unpaid["name"], "phone": unpaid["phone"],
+                    "amount": amount_due, "age": age,
+                })
             overdue_pickups = connection.execute(
                 "SELECT id, name, phone, amount, pickup_date, status FROM orders "
                 "WHERE status!='Completed' AND pickup_date IS NOT NULL AND pickup_date<? "
                 "ORDER BY pickup_date ASC LIMIT 12", (today.isoformat(),),
             ).fetchall()
-            shelf_cutoff = (today - timedelta(days=7)).isoformat()
-            unclaimed = connection.execute(
-                "SELECT id, name, phone, amount, COALESCE(pickup_date, date_received) AS since "
-                "FROM orders WHERE status='Ready for pickup' "
-                "AND COALESCE(pickup_date, date_received)<? ORDER BY since ASC LIMIT 12",
+            shelf_cutoff = (today - timedelta(days=storage_grace_days)).isoformat()
+            unclaimed_rows = connection.execute(
+                "SELECT id, name, phone, amount, pickup_date, status "
+                "FROM orders WHERE paid=0 AND status='Ready for pickup' "
+                "AND pickup_date IS NOT NULL AND pickup_date<? ORDER BY pickup_date ASC LIMIT 12",
                 (shelf_cutoff,),
             ).fetchall()
+            unclaimed = []
+            for row in unclaimed_rows:
+                days_overdue = max(0, (today - date.fromisoformat(row["pickup_date"][:10])).days)
+                fee_days = max(0, days_overdue - storage_grace_days)
+                fee = round(fee_days * storage_fee_per_day, 2)
+                unclaimed.append({
+                    **dict(row), "since": row["pickup_date"], "fee_days": fee_days,
+                    "storage_fee": fee, "total_due": row["amount"] + fee,
+                })
 
             attendance_summary = []
             present_days = 0

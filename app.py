@@ -75,6 +75,8 @@ if AZAH_PHONE:
     }
 
 PAYMENT_NOTE = "Payment is strictly received at drop-off and pickup only."
+STORAGE_FEE_PER_DAY = 10.00
+STORAGE_GRACE_DAYS = 7
 
 MESSAGES = {
     "Received": "Hi {name}, {shop} has received your laundry (order #{id}). Service: {service}. Items: {items}. Amount to be paid: {amount}.",
@@ -118,6 +120,7 @@ def init_db():
                 payment_reference TEXT,
                 payment_moment TEXT,
                 paid_at TEXT,
+                storage_fee REAL NOT NULL DEFAULT 0,
                 handled_by TEXT,
                 service_type TEXT NOT NULL DEFAULT 'Wash and iron'
             )"""
@@ -152,6 +155,8 @@ def init_db():
             conn.execute("ALTER TABLE orders ADD COLUMN payment_moment TEXT")
         if "paid_at" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN paid_at TEXT")
+        if "storage_fee" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN storage_fee REAL NOT NULL DEFAULT 0")
         if "handled_by" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN handled_by TEXT")
         if "service_type" not in cols:
@@ -162,6 +167,21 @@ def init_db():
             "WHERE date_received IS NULL OR TRIM(date_received) = '' "
             "OR LOWER(TRIM(date_received)) = 'none'"
         )
+
+
+# ---------- storage fee ----------
+def calculate_storage_fee(order, as_of=None):
+    """Return fee and chargeable days for an overdue ready-for-pickup order."""
+    if order["paid"] or order["status"] != "Ready for pickup" or not order["pickup_date"]:
+        return 0.0, 0
+    today = as_of or date.today()
+    try:
+        pickup = date.fromisoformat(order["pickup_date"][:10])
+    except (TypeError, ValueError):
+        return 0.0, 0
+    overdue_days = max(0, (today - pickup).days)
+    chargeable_days = max(0, overdue_days - STORAGE_GRACE_DAYS)
+    return round(chargeable_days * STORAGE_FEE_PER_DAY, 2), chargeable_days
 
 
 # ---------- login ----------
@@ -189,6 +209,8 @@ def send_update(order):
         name=order["name"], id=order["id"], shop=SHOP, amount=amount,
         items=order["item"], service=order["service_type"],
     )
+    if order["storage_fee"]:
+        body += f"\nStorage fee: {CURRENCY}{order['storage_fee']:,.2f}"
     body += "\n\n" + PAYMENT_NOTE
     phone = order["phone"]
 
@@ -343,7 +365,7 @@ PAGE = """
           <span class="field-error" id="date-received-error">Choose a date received.</span>
         </label>
         <label style="max-width:320px">Expected pickup<input name="pickup_date" type="date">
-          <span class="pickup-help">Expected pickup date. No automatic reminder is sent.</span>
+          <span class="pickup-help">After 7 days overdue, storage is GH₵10 per day unless a new pickup date is agreed.</span>
         </label>
         <label style="margin-top:12px">Notes (optional)<textarea class="notes" name="notes" placeholder="For example: stain on collar or fragile item"></textarea></label>
       </fieldset>
@@ -382,10 +404,10 @@ PAGE = """
 {% if not orders %}<tr><td colspan="12" class="empty-state"><div class="empty-icon">🧺</div>No orders yet. Add your first one above.</td></tr>{% endif %}
 {% for o in orders %}
 <tr class="order-row" data-status="{{ o.status }}" data-paid="{{ 'Paid' if o.paid else 'Unpaid' }}" data-search="{{ (o.id|string ~ ' ' ~ o.name ~ ' ' ~ o.phone)|lower }}">
-  <td><a class="detail-link" href="{{ url_for('order_detail', order_id=o.id) }}">{{ loop.index }}</a></td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td><small class="service-label">{{ o.service_type }}</small><div class="item-preview">{% for line in o.item_preview %}<div class="item-preview-line">{{ line }}</div>{% endfor %}{% if o.more_items_count %}<a class="item-more" href="{{ url_for('order_detail', order_id=o.id) }}">+ {{ o.more_items_count }} more · View details</a>{% endif %}</div></td><td>{{ o.quantity }}</td><td class="amount">{% if o.discount %}<small class="amount-breakdown">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }}</small><small class="amount-breakdown amount-discount">Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><span class="amount-final">{{ currency }}{{ '%.2f'|format(o.amount) }}</span>{% else %}{{ currency }}{{ '%.2f'|format(o.amount) }}{% endif %}</td>
+  <td><a class="detail-link" href="{{ url_for('order_detail', order_id=o.id) }}">{{ o.id }}</a></td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td><small class="service-label">{{ o.service_type }}</small><div class="item-preview">{% for line in o.item_preview %}<div class="item-preview-line">{{ line }}</div>{% endfor %}{% if o.more_items_count %}<a class="item-more" href="{{ url_for('order_detail', order_id=o.id) }}">+ {{ o.more_items_count }} more · View details</a>{% endif %}</div></td><td>{{ o.quantity }}</td><td class="amount">{% if o.storage_fee_due %}<small class="amount-breakdown">Order total {{ currency }}{{ '%.2f'|format(o.service_total) }}</small><small class="amount-breakdown amount-discount">Storage fee · {{ o.storage_fee_days }} days +{{ currency }}{{ '%.2f'|format(o.storage_fee_due) }}</small><span class="amount-final">Due {{ currency }}{{ '%.2f'|format(o.total_due) }}</span>{% elif o.discount %}<small class="amount-breakdown">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }}</small><small class="amount-breakdown amount-discount">Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><span class="amount-final">{{ currency }}{{ '%.2f'|format(o.amount) }}</span>{% else %}{{ currency }}{{ '%.2f'|format(o.amount) }}{% endif %}</td>
   <td>
     <form class="status-form" method="post" action="{{ url_for('set_status', order_id=o.id) }}">
-      <select class="status-select status-{{ status_classes[o.status] }}" name="status" data-order-id="{{ o.id }}" data-order-paid="{{ o.paid }}" data-order-amount="{{ '%.2f'|format(o.amount) }}">
+      <select class="status-select status-{{ status_classes[o.status] }}" name="status" data-order-id="{{ o.id }}" data-order-paid="{{ o.paid }}" data-order-amount="{{ '%.2f'|format(o.total_due) }}">
         {% for s in statuses %}<option {{ 'selected' if s == o.status }}>{{ s }}</option>{% endfor %}
       </select>
     </form>
@@ -394,7 +416,7 @@ PAGE = """
     {% if o.paid %}<span class="paid">✓ Paid</span><span class="pay-sub">{{ o.payment_method }}{% if o.payment_moment %} · {{ o.payment_moment }}{% endif %}{% if o.paid_at %} · {{ o.paid_at[:10] }}{% endif %}</span>
     {% if o.payment_reference %}<span class="pay-sub">Ref: {{ o.payment_reference }}</span>{% endif %}
     <form method="post" action="{{ url_for('undo_payment', order_id=o.id) }}" onsubmit="return confirm('Undo this payment record?')"><button class="undo-payment" type="submit">Undo payment</button></form>
-    {% else %}<span class="unpaid">● Unpaid</span><span class="pay-sub">Due at pickup</span><button class="payment-button" type="button" data-record-payment data-order-id="{{ o.id }}" data-order-amount="{{ '%.2f'|format(o.amount) }}" data-method="{{ o.payment_method }}" data-moment="{{ o.payment_moment or 'Pickup' }}" data-reference="{{ o.payment_reference or '' }}">Record payment</button>{% endif %}
+    {% else %}<span class="unpaid">● Unpaid</span><span class="pay-sub">Due at pickup</span><button class="payment-button" type="button" data-record-payment data-order-id="{{ o.id }}" data-order-amount="{{ '%.2f'|format(o.total_due) }}" data-method="{{ o.payment_method }}" data-moment="{{ o.payment_moment or 'Pickup' }}" data-reference="{{ o.payment_reference or '' }}">Record payment</button>{% endif %}
   </div></td>
   <td class="tag">{% if o.last_message and o.last_message.startswith('Not sent:') %}<span class="no-consent" title="{{ o.last_message }}">No consent</span>{% else %}{{ o.last_message }}{% endif %}</td>
   <td><div class="action-links"><a class="print-link" href="{{ url_for('order_detail', order_id=o.id) }}">View details</a><a class="print-link" href="{{ url_for('receipt', order_id=o.id) }}" target="_blank">Print receipt</a></div></td>
@@ -876,7 +898,8 @@ def index():
         if order["pickup_date"] == today and order["status"] != "Completed"
     )
     expected_amount = sum(
-        order["amount"] for order in orders if not order["paid"]
+        order["amount"] + calculate_storage_fee(order)[0]
+        for order in orders if not order["paid"]
     )
     collected_orders = [order for order in orders if order["paid"] and order["paid_at"] and order["paid_at"][:10] == today]
     collected_today = sum(order["amount"] for order in collected_orders)
@@ -891,6 +914,13 @@ def index():
         item_lines = [line.strip() for line in (order["item"] or "").split(";") if line.strip()]
         order_view["item_preview"] = item_lines[:3]
         order_view["more_items_count"] = max(0, len(item_lines) - 3)
+        live_storage_fee, live_storage_days = calculate_storage_fee(order)
+        order_view["storage_fee_due"] = order["storage_fee"] if order["paid"] else live_storage_fee
+        order_view["storage_fee_days"] = (
+            round(order["storage_fee"] / STORAGE_FEE_PER_DAY) if order["paid"] else live_storage_days
+        )
+        order_view["service_total"] = order["amount"] - (order["storage_fee"] if order["paid"] else 0)
+        order_view["total_due"] = order["amount"] + live_storage_fee
         order_views.append(order_view)
     return render_template_string(
         PAGE, orders=order_views, statuses=STATUSES, payment_methods=PAYMENT_METHODS,
@@ -1031,11 +1061,12 @@ def record_payment(order_id):
             return "Order not found.", 404
         if order["paid"]:
             return "This order is already paid.", 409
+        storage_fee, _ = calculate_storage_fee(order)
         paid_at = datetime.now().isoformat(timespec="seconds")
         status = "Completed" if complete_order else order["status"]
         conn.execute(
-            "UPDATE orders SET paid=1, payment_method=?, payment_moment=?, payment_reference=?, paid_at=?, status=? WHERE id=?",
-            (payment_method, payment_moment, reference or None, paid_at, status, order_id),
+            "UPDATE orders SET paid=1, amount=amount+?, storage_fee=?, payment_method=?, payment_moment=?, payment_reference=?, paid_at=?, status=? WHERE id=?",
+            (storage_fee, storage_fee, payment_method, payment_moment, reference or None, paid_at, status, order_id),
         )
         if complete_order:
             updated = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
@@ -1048,11 +1079,11 @@ def record_payment(order_id):
 @requires_login
 def undo_payment(order_id):
     with db() as conn:
-        order = conn.execute("SELECT id, status FROM orders WHERE id=?", (order_id,)).fetchone()
+        order = conn.execute("SELECT id, status, storage_fee FROM orders WHERE id=?", (order_id,)).fetchone()
         if order is None:
             return "Order not found.", 404
         conn.execute(
-            "UPDATE orders SET paid=0, payment_moment=NULL, payment_reference=NULL, paid_at=NULL, "
+            "UPDATE orders SET paid=0, amount=amount-storage_fee, storage_fee=0, payment_moment=NULL, payment_reference=NULL, paid_at=NULL, "
             "status=CASE WHEN status='Completed' THEN 'Ready for pickup' ELSE status END WHERE id=?",
             (order_id,),
         )
@@ -1081,13 +1112,38 @@ def order_detail(order_id):
         order["pickup_date"] and order["pickup_date"] < date.today().isoformat()
         and order["status"] != "Completed"
     )
+    live_storage_fee, storage_fee_days = calculate_storage_fee(order)
+    storage_fee_due = order["storage_fee"] if order["paid"] else live_storage_fee
+    if order["paid"]:
+        storage_fee_days = round(order["storage_fee"] / STORAGE_FEE_PER_DAY)
     return render_template(
         "order_detail.html", order=order, item_lines=item_lines,
         staff_name=staff_name, shop=SHOP, currency=CURRENCY,
         pickup_overdue=pickup_overdue,
+        storage_fee_due=storage_fee_due, storage_fee_days=storage_fee_days,
+        service_total=order["amount"] - (order["storage_fee"] if order["paid"] else 0),
+        total_due=order["amount"] + live_storage_fee,
         status_class={"Received": "received", "Washing": "washing", "Washed": "washed",
                       "Ironing": "ironing", "Ready for pickup": "ready", "Completed": "completed"}.get(order["status"], "received"),
     )
+
+
+@app.post("/order/<int:order_id>/pickup-date")
+@requires_login
+def update_pickup_date(order_id):
+    value = request.form.get("pickup_date", "").strip()
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return "Choose a valid agreed pickup date.", 400
+    with db() as conn:
+        order = conn.execute("SELECT date_received FROM orders WHERE id=?", (order_id,)).fetchone()
+        if order is None:
+            return "Order not found.", 404
+        if value < order["date_received"][:10]:
+            return "Pickup date cannot be before the date received.", 400
+        conn.execute("UPDATE orders SET pickup_date=? WHERE id=?", (value, order_id))
+    return redirect(url_for("order_detail", order_id=order_id))
 
 
 @app.route("/receipt/<int:order_id>")
@@ -1097,6 +1153,12 @@ def receipt(order_id):
         order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
     if order is None:
         return "Order not found.", 404
+    live_storage_fee, storage_fee_days = calculate_storage_fee(order)
+    storage_fee_due = order["storage_fee"] if order["paid"] else live_storage_fee
+    if order["paid"]:
+        storage_fee_days = round(order["storage_fee"] / STORAGE_FEE_PER_DAY)
+    service_total = order["amount"] - (order["storage_fee"] if order["paid"] else 0)
+    total_due = order["amount"] + live_storage_fee
     receipt_text = "\n".join([
         f"Receipt from {SHOP}",
         f"Order #{order['id']}",
@@ -1106,13 +1168,16 @@ def receipt(order_id):
         f"Items: {order['item']}",
         *([f"Subtotal: {CURRENCY}{order['subtotal']:,.2f}"] if order["discount"] else []),
         *([f"Discount: -{CURRENCY}{order['discount']:,.2f}"] if order["discount"] else []),
-        f"Total: {CURRENCY}{order['amount']:,.2f}",
+        *([f"Order total: {CURRENCY}{service_total:,.2f}"] if storage_fee_due else []),
+        *([f"Shelf storage fee: {CURRENCY}{storage_fee_due:,.2f} ({storage_fee_days} days)"] if storage_fee_due else []),
+        f"Total due: {CURRENCY}{total_due:,.2f}",
         f"Payment: {'Paid by' if order['paid'] else 'Unpaid'} {order['payment_method']}",
         *([f"Paid at: {order['payment_moment']}"] if order['paid'] and order['payment_moment'] else []),
         *([f"Payment date: {order['paid_at'][:10]}"] if order['paid'] and order['paid_at'] else []),
         *([f"Reference: {order['payment_reference']}"] if order['paid'] and order['payment_reference'] else []),
         *([f"Expected pickup: {order['pickup_date']}"] if order['pickup_date'] else []),
         *([f"Notes: {order['notes']}"] if order['notes'] else []),
+        f"Storage fee: {CURRENCY}{STORAGE_FEE_PER_DAY:,.2f} per day after 7 days overdue unless a new pickup date is agreed.",
         "Payment is received at drop-off and pickup only.",
     ])
     return render_template_string("""
@@ -1126,14 +1191,15 @@ h1{text-align:center;font-size:20px}.rule{border-top:1px dashed #777;margin:14px
 <div>{{ order.name }} · {{ order.phone }}</div><div class="rule"></div>
 <div><b>Service:</b> {{ order.service_type }}</div><div>{{ order.item }}</div>
 {% if order.discount %}<div class="line"><span>Subtotal</span><span>{{ currency }}{{ '%.2f'|format(order.subtotal) }}</span></div><div class="line"><span>Discount</span><span>−{{ currency }}{{ '%.2f'|format(order.discount) }}</span></div>{% endif %}
-<div class="line"><b>Total</b><b>{{ currency }}{{ '%.2f'|format(order.amount) }}</b></div>
+{% if storage_fee_due %}<div class="line"><span>Order total</span><span>{{ currency }}{{ '%.2f'|format(service_total) }}</span></div><div class="line"><span>Shelf storage fee · {{ storage_fee_days }} days</span><span>{{ currency }}{{ '%.2f'|format(storage_fee_due) }}</span></div>{% endif %}
+<div class="line"><b>Total due</b><b>{{ currency }}{{ '%.2f'|format(total_due) }}</b></div>
 <div class="line"><span>Payment</span><span>{{ ('Paid by ' ~ order.payment_method) if order.paid else 'Unpaid' }}</span></div>
 {% if order.paid and order.payment_moment %}<div class="line"><span>Paid at</span><span>{{ order.payment_moment }}</span></div>{% endif %}
 {% if order.paid and order.paid_at %}<div class="line"><span>Payment date</span><span>{{ order.paid_at[:10] }}</span></div>{% endif %}
 {% if order.paid and order.payment_reference %}<div class="line"><span>Reference</span><span>{{ order.payment_reference }}</span></div>{% endif %}
 {% if order.pickup_date %}<div class="line"><span>Expected pickup</span><span>{{ order.pickup_date }}</span></div>{% endif %}
 {% if order.notes %}<p class="notes">Notes: {{ order.notes }}</p>{% endif %}
-<div class="rule"></div><p>Payment is received at drop-off and pickup only.</p>
+<div class="rule"></div><p>Storage: {{ currency }}{{ '%.2f'|format(storage_fee_per_day) }} per day after 7 overdue days unless a new pickup date is agreed.</p><p>Payment is received at drop-off and pickup only.</p>
 <button onclick="window.print()">Print receipt</button>
 <section class="share"><label><input id="receipt-consent" type="checkbox">Customer requested this receipt by message</label>
 <div class="share-actions"><button id="share-whatsapp" type="button" disabled>Share via WhatsApp</button><button id="share-sms" class="sms" type="button" disabled>Share via SMS</button></div></section>
@@ -1152,10 +1218,17 @@ sms.addEventListener('click',()=>{
   window.location.href=`sms:${phone}?body=${encodeURIComponent(receiptMessage)}`;
 });
 </script></body></html>
-""", order=order, shop=SHOP, currency=CURRENCY, receipt_text=receipt_text)
+""", order=order, shop=SHOP, currency=CURRENCY, receipt_text=receipt_text,
+       storage_fee_due=storage_fee_due, storage_fee_days=storage_fee_days,
+       service_total=service_total, total_due=total_due,
+       storage_fee_per_day=STORAGE_FEE_PER_DAY)
 
 
-register_staff_pages(app, requires_login, DB, SHOP, CURRENCY, CATALOG.keys())
+register_staff_pages(
+    app, requires_login, DB, SHOP, CURRENCY, CATALOG.keys(),
+    storage_fee_per_day=STORAGE_FEE_PER_DAY,
+    storage_grace_days=STORAGE_GRACE_DAYS,
+)
 
 
 if __name__ == "__main__":

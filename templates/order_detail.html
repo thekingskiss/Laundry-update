@@ -22,7 +22,8 @@
 
 <section class="card detail-card"><h2>Dates</h2><dl class="detail-list">
 <div><dt>Date received</dt><dd>{{ order.date_received }}</dd></div>
-<div><dt>Expected pickup</dt><dd>{{ order.pickup_date or 'Not set' }}{% if pickup_overdue %} <span class="overdue-badge">Overdue</span>{% endif %}</dd></div>
+<div><dt>Agreed pickup date</dt><dd>{{ order.pickup_date or 'Not set' }}{% if pickup_overdue %} <span class="overdue-badge">Overdue</span>{% endif %}</dd></div>
+<div><dt>Update agreed date</dt><dd><form method="post" action="{{ url_for('update_pickup_date', order_id=order.id) }}"><label for="agreed-pickup-date">New pickup date</label><input id="agreed-pickup-date" name="pickup_date" type="date" value="{{ order.pickup_date or '' }}" required><button class="button" type="submit">Save date</button><small class="muted">Use this if the customer arranges an extension.</small></form></dd></div>
 <div><dt>Payment date</dt><dd>{{ order.paid_at[:10] if order.paid and order.paid_at else 'Not paid' }}</dd></div>
 </dl></section>
 
@@ -31,7 +32,8 @@
 <div class="totals-detail">
 <div><span>Items subtotal</span><strong>{{ currency }}{{ '%.2f'|format(order.subtotal) }}</strong></div>
 {% if order.discount %}<div class="discount-line"><span>Discount</span><strong>−{{ currency }}{{ '%.2f'|format(order.discount) }}</strong></div>{% endif %}
-<div class="grand-total"><span>Total to pay</span><strong>{{ currency }}{{ '%.2f'|format(order.amount) }}</strong></div>
+{% if storage_fee_due %}<div class="discount-line"><span>Shelf storage fee{% if storage_fee_days %} · {{ storage_fee_days }} days{% endif %}</span><strong>{{ currency }}{{ '%.2f'|format(storage_fee_due) }}</strong></div>{% endif %}
+<div class="grand-total"><span>Total to pay</span><strong>{{ currency }}{{ '%.2f'|format(total_due) }}</strong></div>
 </div></section>
 
 <section class="card detail-card"><h2>Payment</h2><dl class="detail-list">
