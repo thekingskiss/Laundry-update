@@ -1,9 +1,12 @@
 """Staff attendance, order performance, and cashflow pages for the laundry app."""
 
+import csv
+import io
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta
-from flask import abort, redirect, render_template, request, url_for
+from flask import Response, abort, redirect, render_template, request, url_for
 
 
 SHIFT_START = time(8, 0)
@@ -94,9 +97,34 @@ def _period_range(period, today):
     return today, today, "Today"
 
 
-def register_staff_pages(app, requires_login, database, shop, currency):
+def _previous_range(period, start, end):
+    if period == "monthly":
+        previous_end = start - timedelta(days=1)
+        previous_start = previous_end.replace(day=1)
+        previous_end = min(previous_end, previous_start + timedelta(days=(end - start).days))
+        return previous_start, previous_end
+    days = (end - start).days + 1
+    return start - timedelta(days=days), end - timedelta(days=days)
+
+
+def _comparison(current, previous):
+    current, previous = float(current or 0), float(previous or 0)
+    if previous == 0:
+        if current == 0:
+            return {"text": "No activity in either period", "tone": "neutral"}
+        return {"text": "New activity vs previous period", "tone": "positive"}
+    change = round((current - previous) / previous * 100)
+    if change == 0:
+        return {"text": "→ 0% vs previous period", "tone": "neutral"}
+    arrow = "↑" if change > 0 else "↓"
+    return {"text": f"{arrow} {abs(change)}% vs previous period",
+            "tone": "positive" if change > 0 else "negative"}
+
+
+def register_staff_pages(app, requires_login, database, shop, currency, catalog_names=()):
     """Register staff and analytics routes using the app's shared database and auth."""
     init_staff_tables(database)
+    catalog_names = tuple(catalog_names)
 
     @app.route("/attendance")
     @requires_login
@@ -223,6 +251,38 @@ def register_staff_pages(app, requires_login, database, shop, currency):
                 connection.execute("UPDATE attendance SET clock_out=? WHERE id=?", (stamp, shift["id"]))
         return redirect(url_for("attendance_page"))
 
+    @app.get("/analytics/export.csv")
+    @requires_login
+    def analytics_export():
+        period = request.args.get("period", "daily").lower()
+        if period not in {"daily", "weekly", "monthly"}:
+            period = "daily"
+        start, end, _ = _period_range(period, date.today())
+        with _database(database) as connection:
+            rows = connection.execute(
+                "SELECT o.id,o.date_received,o.pickup_date,o.name,o.phone,o.item,o.amount,o.paid,"
+                "o.payment_method,o.paid_at,o.status,COALESCE(s.name,'Unassigned') AS staff_name "
+                "FROM orders o LEFT JOIN staff s ON CAST(o.handled_by AS INTEGER)=s.id "
+                "WHERE substr(o.date_received,1,10) BETWEEN ? AND ? ORDER BY o.date_received,o.id",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall()
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["Order #", "Date received", "Expected pickup", "Customer", "Phone",
+                         "Items", "Amount", "Paid", "Payment method", "Paid at", "Status", "Handled by"])
+        for row in rows:
+            writer.writerow([
+                row["id"], row["date_received"], row["pickup_date"] or "", row["name"],
+                row["phone"], row["item"], f"{row['amount']:.2f}",
+                "Yes" if row["paid"] else "No", row["payment_method"], row["paid_at"] or "",
+                row["status"], row["staff_name"],
+            ])
+        filename = f"laundry-analytics-{period}-{start.isoformat()}.csv"
+        return Response(
+            output.getvalue(), mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
     @app.route("/analytics")
     @requires_login
     def analytics_page():
@@ -232,6 +292,8 @@ def register_staff_pages(app, requires_login, database, shop, currency):
         today = date.today()
         start, end, label = _period_range(period, today)
         start_text, end_text = start.isoformat(), end.isoformat()
+        previous_start, previous_end = _previous_range(period, start, end)
+        previous_start_text, previous_end_text = previous_start.isoformat(), previous_end.isoformat()
         day_count = (end - start).days + 1
         stamp_now = datetime.now()
         payment_day = "substr(COALESCE(NULLIF(paid_at, ''), date_received), 1, 10)"
@@ -245,12 +307,28 @@ def register_staff_pages(app, requires_login, database, shop, currency):
                 f"SELECT COALESCE(SUM(amount), 0) FROM orders WHERE paid=1 AND {payment_day} BETWEEN ? AND ?",
                 (start_text, end_text),
             ).fetchone()[0]
+            previous_collected = connection.execute(
+                f"SELECT COALESCE(SUM(amount), 0) FROM orders WHERE paid=1 AND {payment_day} BETWEEN ? AND ?",
+                (previous_start_text, previous_end_text),
+            ).fetchone()[0]
+            revenue = connection.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM orders WHERE substr(date_received, 1, 10) BETWEEN ? AND ?",
+                (start_text, end_text),
+            ).fetchone()[0]
+            previous_revenue = connection.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM orders WHERE substr(date_received, 1, 10) BETWEEN ? AND ?",
+                (previous_start_text, previous_end_text),
+            ).fetchone()[0]
             outstanding = connection.execute(
                 "SELECT COALESCE(SUM(amount), 0) FROM orders WHERE paid=0"
             ).fetchone()[0]
             order_count = connection.execute(
                 "SELECT COUNT(*) FROM orders WHERE substr(date_received, 1, 10) BETWEEN ? AND ?",
                 (start_text, end_text),
+            ).fetchone()[0]
+            previous_order_count = connection.execute(
+                "SELECT COUNT(*) FROM orders WHERE substr(date_received, 1, 10) BETWEEN ? AND ?",
+                (previous_start_text, previous_end_text),
             ).fetchone()[0]
             totals_by_day = {
                 row["day"]: row["total"] for row in connection.execute(
@@ -276,6 +354,7 @@ def register_staff_pages(app, requires_login, database, shop, currency):
             ).fetchall()
             performance = []
             unassigned = 0
+            unassigned_value = unassigned_collected = 0.0
             for row in performance_rows:
                 staff_name = staff_by_id.get(str(row["handled_by"])) if row["handled_by"] else None
                 if staff_name:
@@ -285,6 +364,78 @@ def register_staff_pages(app, requires_login, database, shop, currency):
                     })
                 else:
                     unassigned += row["order_count"]
+                    unassigned_value += row["order_value"]
+                    unassigned_collected += row["collected"]
+            if unassigned:
+                performance.append({"name": "Unassigned", "orders": unassigned,
+                                    "value": unassigned_value, "collected": unassigned_collected})
+
+            # Product totals are parsed from the item descriptions stored on each order.
+            item_totals = {}
+            item_orders = connection.execute(
+                "SELECT item FROM orders WHERE substr(date_received, 1, 10) BETWEEN ? AND ?",
+                (start_text, end_text),
+            ).fetchall()
+            for order_row in item_orders:
+                for line in (order_row["item"] or "").split(";"):
+                    for item_name in sorted(catalog_names, key=len, reverse=True):
+                        match = re.match(
+                            rf"^{re.escape(item_name)}\s+x\s+(\d+)\b.*?=\s*[^0-9]*([\d,]+(?:\.\d{{1,2}})?)",
+                            line.strip(), re.IGNORECASE,
+                        )
+                        if match:
+                            quantity = int(match.group(1))
+                            amount = float(match.group(2).replace(",", ""))
+                            entry = item_totals.setdefault(item_name, {"quantity": 0, "value": 0.0})
+                            entry["quantity"] += quantity
+                            entry["value"] += amount
+                            break
+            top_items = [
+                {"name": name, **totals} for name, totals in
+                sorted(item_totals.items(), key=lambda pair: pair[1]["value"], reverse=True)[:8]
+            ]
+
+            stage_counts = {row["status"]: row["count"] for row in connection.execute(
+                "SELECT status, COUNT(*) AS count FROM orders GROUP BY status"
+            )}
+            stages = [
+                {"name": stage, "count": stage_counts.get(stage, 0)}
+                for stage in ("Received", "Washing", "Washed", "Ironing", "Ready for pickup", "Completed")
+            ]
+
+            unpaid_orders = connection.execute(
+                "SELECT id, name, phone, amount, date_received, pickup_date, status "
+                "FROM orders WHERE paid=0 ORDER BY date_received ASC, id ASC"
+            ).fetchall()
+            age_buckets = [
+                {"label": "0–2 days", "total": 0.0, "count": 0},
+                {"label": "3–7 days", "total": 0.0, "count": 0},
+                {"label": "8+ days", "total": 0.0, "count": 0},
+            ]
+            oldest_unpaid = []
+            for unpaid in unpaid_orders:
+                received = date.fromisoformat(unpaid["date_received"][:10])
+                age = max(0, (today - received).days)
+                bucket = age_buckets[0 if age <= 2 else 1 if age <= 7 else 2]
+                bucket["total"] += unpaid["amount"]
+                bucket["count"] += 1
+                if len(oldest_unpaid) < 8:
+                    oldest_unpaid.append({
+                        "id": unpaid["id"], "name": unpaid["name"], "phone": unpaid["phone"],
+                        "amount": unpaid["amount"], "age": age,
+                    })
+            overdue_pickups = connection.execute(
+                "SELECT id, name, phone, amount, pickup_date, status FROM orders "
+                "WHERE status!='Completed' AND pickup_date IS NOT NULL AND pickup_date<? "
+                "ORDER BY pickup_date ASC LIMIT 12", (today.isoformat(),),
+            ).fetchall()
+            shelf_cutoff = (today - timedelta(days=7)).isoformat()
+            unclaimed = connection.execute(
+                "SELECT id, name, phone, amount, COALESCE(pickup_date, date_received) AS since "
+                "FROM orders WHERE status='Ready for pickup' "
+                "AND COALESCE(pickup_date, date_received)<? ORDER BY since ASC LIMIT 12",
+                (shelf_cutoff,),
+            ).fetchall()
 
             attendance_summary = []
             present_days = 0
@@ -337,11 +488,34 @@ def register_staff_pages(app, requires_login, database, shop, currency):
             row["height"] = max(2, round(row["total"] / max_total * 100)) if max_total else 2
 
         expected_days = day_count * len(staff)
-        attendance_rate = f"{round(present_days / expected_days * 100)}%" if expected_days else "—"
+        attendance_rate_value = round(present_days / expected_days * 100) if expected_days else 0
+        if period == "daily" and present_days == 0:
+            attendance_rate = "No one clocked in yet"
+            attendance_neutral = True
+        else:
+            attendance_rate = f"{attendance_rate_value}%" if expected_days else "—"
+            attendance_neutral = False
+        with _database(database) as connection:
+            previous_present = connection.execute(
+                "SELECT COUNT(*) FROM attendance a JOIN staff s ON s.id=a.staff_id "
+                "WHERE s.active=1 AND a.work_date BETWEEN ? AND ?",
+                (previous_start_text, previous_end_text),
+            ).fetchone()[0]
+        previous_possible = (previous_end - previous_start).days + 1
+        previous_rate = round(previous_present / (previous_possible * len(staff)) * 100) if staff else 0
+        comparisons = {
+            "collected": _comparison(collected, previous_collected),
+            "revenue": _comparison(revenue, previous_revenue),
+            "orders": _comparison(order_count, previous_order_count),
+            "attendance": _comparison(attendance_rate_value, previous_rate),
+        }
         return render_template(
             "analytics.html", shop=shop, page="analytics", period=period, label=label,
             start=start_text, end=end_text, currency=currency, collected=collected,
             outstanding=outstanding, order_count=order_count, attendance_rate=attendance_rate,
+            attendance_neutral=attendance_neutral, revenue=revenue, comparisons=comparisons,
             daily_totals=daily_totals, methods=methods, performance=performance,
-            unassigned=unassigned, attendance=attendance_summary,
+            unassigned=unassigned, attendance=attendance_summary, age_buckets=age_buckets,
+            oldest_unpaid=oldest_unpaid, overdue_pickups=overdue_pickups, unclaimed=unclaimed,
+            stages=stages, top_items=top_items,
         )

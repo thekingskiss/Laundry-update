@@ -1021,7 +1021,7 @@ sms.addEventListener('click',()=>{
 """, order=order, shop=SHOP, currency=CURRENCY, receipt_text=receipt_text)
 
 
-register_staff_pages(app, requires_login, DB, SHOP, CURRENCY)
+register_staff_pages(app, requires_login, DB, SHOP, CURRENCY, CATALOG.keys())
 
 
 if __name__ == "__main__":
