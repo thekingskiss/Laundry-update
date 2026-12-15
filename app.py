@@ -200,10 +200,10 @@ PAGE = """
   table{width:100%;border-collapse:collapse}th,td{padding:11px 12px;text-align:left;font-size:13px;border-bottom:1px solid #e8eeec;vertical-align:middle}
   th{background:#f5f9f8;color:#526661;font-size:12px;position:sticky;top:0;z-index:1}tbody tr:nth-child(even){background:#fafcfb}tbody tr:hover{background:#f0f8f6}
   .amount{text-align:right;font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums}.status-form{margin:0}
-  .status-select{font-size:12px;font-weight:700;border:0;border-radius:999px;padding:7px 10px;cursor:pointer;max-width:150px}
-  .status-received{background:#fff4ca;color:#765b00}.status-washing{background:#dceeff;color:#14558a}
-  .status-washed{background:#d8f1eb;color:#176b5d}.status-ironing{background:#eee5ff;color:#6442a0}
-  .status-ready{background:#dff5e7;color:#17643a}.status-completed{background:#e8eceb;color:#52615e}
+  .status-select{font-size:12px;font-weight:800;border:1px solid currentColor;border-radius:999px;padding:7px 10px;cursor:pointer;max-width:150px}
+  .status-received{background:#fef3c7;color:#92400e}.status-washing{background:#dbeafe;color:#1d4ed8}
+  .status-washed{background:#cffafe;color:#0e7490}.status-ironing{background:#ede9fe;color:#6d28d9}
+  .status-ready{background:#dcfce7;color:#15803d}.status-completed{background:#e2e8f0;color:#334155}
   .overdue{display:inline-block;background:#ffe4e1;color:#a52c24;border-radius:999px;padding:3px 7px;font-size:11px;font-weight:750;margin-left:5px}
   .tag{font-size:12px;color:#667772}.section-title{display:flex;align-items:center;gap:8px}
   h1,.orders-heading{color:#fff}.consent{display:flex;align-items:center;gap:9px;margin-top:10px;font-weight:500}
