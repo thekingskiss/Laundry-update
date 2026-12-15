@@ -26,7 +26,7 @@ PAYMENT_MOMENTS = ["Drop-off", "Pickup"]
 # Items with a range let staff choose the exact unit price for that order.
 CATALOG = {
     "Shirt": (10, 10), "T-shirt": (8, 8), "Polo Shirt": (8, 8),
-    "Jeans": (15, 15), "Trousers": (10, 10), "Shorts": (8, 8),
+    "Jeans": (15, 15), "Trousers": (10, 10), "Pants": (8, 8), "Shorts": (8, 8),
     "Jacket": (20, 20), "Hoodie": (15, 15), "Sweater": (15, 15),
     "Underwear": (3, 3), "Knicker (Women)": (3, 3), "Blouse": (5, 5),
     "Casual Tops": (5, 5), "Scarf": (3, 3), "Tunic": (20, 20),
