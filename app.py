@@ -281,6 +281,7 @@ PAGE = """
   .print-link{display:inline-block;background:#edf5f3;color:#17655f;border-radius:7px;padding:7px 9px;text-decoration:none;white-space:nowrap}
   .detail-link{color:#08776f;font-weight:750;text-decoration:none}.detail-link:hover{text-decoration:underline}.action-links{display:flex;gap:6px;flex-wrap:wrap}
   .service-label{display:inline-block;color:#08776f;background:#e7f4f1;border-radius:999px;padding:3px 7px;font-size:10px;font-weight:750;white-space:nowrap;margin-bottom:4px}
+  .item-preview{max-width:260px;font-size:12px;line-height:1.4}.item-preview-line{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item-more{display:inline-block;margin-top:3px;color:#08776f;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap}
   .empty-state{text-align:center;padding:36px 16px;color:#637570}.empty-icon{font-size:32px;margin-bottom:8px}
   .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
   .date-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
@@ -380,7 +381,7 @@ PAGE = """
 {% if not orders %}<tr><td colspan="12" class="empty-state"><div class="empty-icon">🧺</div>No orders yet. Add your first one above.</td></tr>{% endif %}
 {% for o in orders %}
 <tr class="order-row" data-status="{{ o.status }}" data-paid="{{ 'Paid' if o.paid else 'Unpaid' }}" data-search="{{ (o.id|string ~ ' ' ~ o.name ~ ' ' ~ o.phone)|lower }}">
-  <td><a class="detail-link" href="{{ url_for('order_detail', order_id=o.id) }}">{{ o.id }}</a></td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td><small class="service-label">{{ o.service_type }}</small><br>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{% if o.discount %}<small class="pay-sub">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }} · Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><br>{% endif %}{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
+  <td><a class="detail-link" href="{{ url_for('order_detail', order_id=o.id) }}">{{ o.id }}</a></td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td><small class="service-label">{{ o.service_type }}</small><div class="item-preview">{% for line in o.item_preview %}<div class="item-preview-line">{{ line }}</div>{% endfor %}{% if o.more_items_count %}<a class="item-more" href="{{ url_for('order_detail', order_id=o.id) }}">+ {{ o.more_items_count }} more · View details</a>{% endif %}</div></td><td>{{ o.quantity }}</td><td class="amount">{% if o.discount %}<small class="pay-sub">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }} · Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><br>{% endif %}{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
   <td>
     <form class="status-form" method="post" action="{{ url_for('set_status', order_id=o.id) }}">
       <select class="status-select status-{{ status_classes[o.status] }}" name="status" data-order-id="{{ o.id }}" data-order-paid="{{ o.paid }}" data-order-amount="{{ '%.2f'|format(o.amount) }}">
@@ -851,8 +852,15 @@ def index():
         for method in PAYMENT_METHODS
         if any(order["payment_method"] == method for order in collected_orders)
     ] or ["No payments recorded today"]
+    order_views = []
+    for order in orders:
+        order_view = dict(order)
+        item_lines = [line.strip() for line in (order["item"] or "").split(";") if line.strip()]
+        order_view["item_preview"] = item_lines[:3]
+        order_view["more_items_count"] = max(0, len(item_lines) - 3)
+        order_views.append(order_view)
     return render_template_string(
-        PAGE, orders=orders, statuses=STATUSES, payment_methods=PAYMENT_METHODS,
+        PAGE, orders=order_views, statuses=STATUSES, payment_methods=PAYMENT_METHODS,
         service_types=SERVICE_TYPES,
         shop=SHOP, currency=CURRENCY,
         catalog=CATALOG, today=today, today_count=today_count, staff_members=staff_members,
