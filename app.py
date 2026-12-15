@@ -47,7 +47,7 @@ CATALOG = {
     "Kaftan": (20, 20), "Kaftan (Long)": (25, 25), "Jarabier": (20, 20),
     "Kente Cloth (Men's)": (40, 40), "Women's cloth (Sleet & Kaba)": (25, 25),
     "Men's cloth (not Kente)": (35, 35), "Uniform": (15, 15), "Dress Lace": (20, 20),
-    "Kaba Lace": (30, 30), "Singlet": (3, 3), "Face Towel": (2, 2),
+    "Kaba Lace": (30, 30), "Singlet": (3, 3), "Boxers": (3, 3), "Face Towel": (2, 2),
     "Curtains (Short)": (10, 10), "Curtains (Long)": (15, 15),
     "Office Dress (Female)": (10, 10), "Track Suit": (15, 15),
     "Wedding Dress Large": (150, 150), "Wedding Dress Small": (100, 120),
