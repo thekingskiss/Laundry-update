@@ -445,7 +445,11 @@ async function requestPrice() {
     const response = await fetch(priceUrl, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({items, phone: document.getElementById('customer-phone').value}),
+      body: JSON.stringify({
+        items,
+        phone: document.getElementById('customer-phone').value,
+        name: document.getElementById('customer-name').value,
+      }),
     });
     const result = await response.json();
     if (requestId !== priceRequest) return;
@@ -465,6 +469,7 @@ async function requestPrice() {
 }
 
 document.getElementById('customer-phone').addEventListener('input', calculateTotal);
+document.getElementById('customer-name').addEventListener('input', calculateTotal);
 
 document.getElementById('add-item').addEventListener('click', addItemRow);
 document.querySelectorAll('.quick-picks [data-item]').forEach(button => {
@@ -564,10 +569,20 @@ def clean_phone(p):
     return p
 
 
-def price_order(items, phone):
-    """Price selected catalog items for a regular or phone-matched customer."""
+def price_order(items, phone, customer_name=""):
+    """Price items using a registered phone match or an exact special-customer name."""
     phone = (phone or "").strip()
     special = SPECIAL_CUSTOMERS.get(clean_phone(phone), {}) if phone else {}
+    if not special and customer_name:
+        normalized_name = " ".join(customer_name.split()).casefold()
+        special = next(
+            (
+                customer
+                for customer in SPECIAL_CUSTOMERS.values()
+                if normalized_name == customer["name"].casefold()
+            ),
+            {},
+        )
     rows = []
     descriptions = []
     total = 0.0
@@ -659,7 +674,9 @@ def price_order(items, phone):
 def price():
     data = request.get_json(silent=True) or {}
     try:
-        result = price_order(data.get("items", []), data.get("phone", ""))
+        result = price_order(
+            data.get("items", []), data.get("phone", ""), data.get("name", "")
+        )
     except ValueError as error:
         return {"error": str(error)}, 400
     return result
@@ -733,6 +750,7 @@ def add():
                 for name, quantity, price in zip(names, quantities, prices)
             ],
             raw_phone,
+            customer_name,
         )
     except ValueError as error:
         return str(error), 400
