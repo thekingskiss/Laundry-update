@@ -27,7 +27,7 @@ CATALOG = {
     "Underwear": (3, 3), "Blouse": (5, 5), "Tunic": (20, 20),
     "Leggings": (5, 5), "African Print (Top & Skirt)": (15, 15),
     "Pajamas": (10, 10), "Nighties": (10, 10),
-    "Bedsheet with Pillowcase": (25, 25), "Bedsheet without Pillowcase": (20, 20),
+    "Bedsheet with Pillowcase": (20, 20), "Bedsheet without Pillowcase": (20, 20),
     "Bedsheet (King)": (30, 30), "Bedsheet (Queen)": (25, 25),
     "Bedsheet (Double)": (20, 20), "Bedsheet (Single)": (15, 15),
     "Pillow Case": (5, 5), "Duvet Cover (Double)": (40, 40),
@@ -53,15 +53,27 @@ CATALOG = {
 
 CURRENCY = os.getenv("CURRENCY", "GH₵")
 
+BEDSHEET_PRICE = 20
+PILLOWCASE_PRICE = 5
+PILLOWCASE_FREE_LIMIT = 4
+AZAH_PHONE = os.getenv("AZAH_PHONE", "").strip()
+SPECIAL_CUSTOMERS = {}
+if AZAH_PHONE:
+    SPECIAL_CUSTOMERS[AZAH_PHONE] = {
+        "name": "Azah",
+        "bedsheet_price": 15,
+        "pillowcases_free": True,
+    }
+
 PAYMENT_NOTE = "Payment is strictly received at drop-off and pickup only."
 
 MESSAGES = {
-    "Received": "Hi {name}, {shop} has received your laundry (order #{id}). Amount to be paid: {amount}.",
-    "Washing": "Hi {name}, your laundry (order #{id}) is now being washed. Amount to be paid: {amount}.",
-    "Washed": "Hi {name}, your laundry (order #{id}) has been washed and is ready for ironing. Amount to be paid: {amount}.",
-    "Ironing": "Hi {name}, your laundry (order #{id}) is now being ironed. Amount to be paid: {amount}.",
-    "Ready for pickup": "Hi {name}, good news! Your laundry (order #{id}) is ready for pickup at {shop}. Amount to be paid: {amount}.",
-    "Completed": "Hi {name}, thank you for choosing {shop}! Order #{id} is complete. Amount paid: {amount}.",
+    "Received": "Hi {name}, {shop} has received your laundry (order #{id}). Items: {items}. Amount to be paid: {amount}.",
+    "Washing": "Hi {name}, your laundry (order #{id}) is now being washed. Items: {items}. Amount to be paid: {amount}.",
+    "Washed": "Hi {name}, your laundry (order #{id}) has been washed and is ready for ironing. Items: {items}. Amount to be paid: {amount}.",
+    "Ironing": "Hi {name}, your laundry (order #{id}) is now being ironed. Items: {items}. Amount to be paid: {amount}.",
+    "Ready for pickup": "Hi {name}, good news! Your laundry (order #{id}) is ready for pickup at {shop}. Items: {items}. Amount to be paid: {amount}.",
+    "Completed": "Hi {name}, thank you for choosing {shop}! Order #{id} is complete. Items: {items}. Amount paid: {amount}.",
 }
 
 twilio = Client(os.getenv("TWILIO_ACCOUNT_SID"), os.getenv("TWILIO_AUTH_TOKEN"))
@@ -140,7 +152,8 @@ def send_update(order):
         return "Not sent: customer did not opt in"
     amount = f"{CURRENCY}{order['amount']:,.2f}"
     body = MESSAGES[order["status"]].format(
-        name=order["name"], id=order["id"], shop=SHOP, amount=amount
+        name=order["name"], id=order["id"], shop=SHOP, amount=amount,
+        items=order["item"],
     )
     body += "\n\n" + PAYMENT_NOTE
     phone = order["phone"]
@@ -191,6 +204,7 @@ PAGE = """
   .item-head{font-size:12px;font-weight:700;color:#657772;padding:0 4px 7px}
   .item-row{margin-bottom:8px}.item-row input{min-width:0}.item-row input[type=number]{text-align:right}
   .cell-stack{display:grid;gap:4px;min-width:0}.item-row .field-error{font-size:10px}
+  .pricing-detail{display:block;color:#667772;font-size:10px;line-height:1.25}
   .line-total{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.icon-button{border:0;background:#fff1f0;color:#bd3d36;border-radius:50%;width:34px;height:34px;font-size:20px;cursor:pointer}
   .quick-picks{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.quick-picks button,.outline-button{border:1px solid #a8c7c2;background:#fff;color:#17655f;border-radius:8px;padding:8px 11px;cursor:pointer;font-size:13px}
   .quick-picks button:hover,.outline-button:hover{background:#eaf5f3}.order-summary{background:#edf7f5;border:1px solid #d3e9e5;border-radius:12px;padding:18px;align-self:start;position:sticky;top:16px}
@@ -245,10 +259,11 @@ PAGE = """
       <fieldset class="form-section"><legend>Items</legend>
         <div class="item-head"><span>Item</span><span>Qty</span><span>Unit price</span><span>Line total</span><span></span></div>
         <div id="item-rows"></div>
+        <span id="pricing-error" class="field-error"></span>
         <div class="quick-picks" aria-label="Quick pick common items">
           <button type="button" data-item="Shirt">Shirt · {{ currency }}10</button>
           <button type="button" data-item="Trousers">Trousers · {{ currency }}10</button>
-          <button type="button" data-item="Bedsheet with Pillowcase">Bedsheet · {{ currency }}25</button>
+          <button type="button" data-item="Bedsheet with Pillowcase">Bedsheet · {{ currency }}20</button>
           <button type="button" data-item="Duvet Cover (Double)">Duvet · {{ currency }}40</button>
           <button type="button" data-item="Kente Cloth (Men's)">Kente · {{ currency }}40</button>
         </div>
@@ -321,6 +336,7 @@ PAGE = """
 const catalog = {{ catalog|tojson }};
 const rows = document.getElementById('item-rows');
 const currency = {{ currency|tojson }};
+const priceUrl = {{ url_for('price')|tojson }};
 const orderForm = document.getElementById('new-order-form');
 const receivedDateInput = document.getElementById('date-received');
 const todayDate = {{ today|tojson }};
@@ -340,6 +356,8 @@ function addItemRow(initialItem = '') {
   item.placeholder = 'Type to search items'; item.autocomplete = 'off'; item.required = true;
   const itemError = document.createElement('span');
   itemError.className = 'field-error'; itemError.textContent = 'Choose an item from the list.';
+  const pricingDetail = document.createElement('small');
+  pricingDetail.className = 'pricing-detail';
   const quantity = document.createElement('input');
   quantity.type = 'number'; quantity.name = 'item_quantity[]';
   quantity.min = '1'; quantity.step = '1'; quantity.value = '1'; quantity.required = true;
@@ -378,24 +396,61 @@ function addItemRow(initialItem = '') {
   quantity.addEventListener('input', calculateTotal);
   price.addEventListener('input', calculateTotal);
   remove.addEventListener('click', () => { row.remove(); calculateTotal(); });
-  itemCell.append(item, itemError);
+  itemCell.append(item, itemError, pricingDetail);
   row.append(itemCell, quantityCell, priceCell, subtotal, remove);
   rows.append(row);
   if (initialItem) { item.value = initialItem; updatePrice(); }
   calculateTotal();
 }
 
+let priceRequest = 0;
+let priceTimer;
 function calculateTotal() {
-  let total = 0;
-  rows.querySelectorAll('.item-row').forEach(row => {
-    const quantity = Number(row.querySelector('[name="item_quantity[]"]').value) || 0;
-    const price = Number(row.querySelector('[name="unit_price[]"]').value) || 0;
-    const subtotal = quantity * price;
-    total += subtotal;
-    row.querySelector('strong').textContent = `${currency}${subtotal.toFixed(2)}`;
-  });
-  document.getElementById('order-total').textContent = total.toFixed(2);
+  clearTimeout(priceTimer);
+  priceTimer = setTimeout(requestPrice, 120);
 }
+
+async function requestPrice() {
+  const requestId = ++priceRequest;
+  const selectedRows = [...rows.querySelectorAll('.item-row')]
+    .filter(row => row.querySelector('.item-search').value);
+  const error = document.getElementById('pricing-error');
+  error.textContent = '';
+  error.classList.remove('visible');
+  if (!selectedRows.length) {
+    document.getElementById('order-total').textContent = '0.00';
+    rows.querySelectorAll('.item-row .line-total').forEach(line => line.textContent = `${currency}0.00`);
+    return;
+  }
+  const items = selectedRows.map(row => ({
+    name: row.querySelector('.item-search').value,
+    qty: row.querySelector('[name="item_quantity[]"]').value,
+    unit_price: row.querySelector('[name="unit_price[]"]').value,
+  }));
+  try {
+    const response = await fetch(priceUrl, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({items, phone: document.getElementById('customer-phone').value}),
+    });
+    const result = await response.json();
+    if (requestId !== priceRequest) return;
+    if (!response.ok) throw new Error(result.error || 'Could not calculate this order.');
+    selectedRows.forEach((row, index) => {
+      const priced = result.rows[index];
+      row.querySelector('[name="unit_price[]"]').value = priced.unit_price.toFixed(2);
+      row.querySelector('.line-total').textContent = `${currency}${priced.amount.toFixed(2)}`;
+      row.querySelector('.pricing-detail').textContent = priced.detail;
+    });
+    document.getElementById('order-total').textContent = result.total.toFixed(2);
+  } catch (problem) {
+    if (requestId !== priceRequest) return;
+    error.textContent = problem.message;
+    error.classList.add('visible');
+  }
+}
+
+document.getElementById('customer-phone').addEventListener('input', calculateTotal);
 
 document.getElementById('add-item').addEventListener('click', addItemRow);
 document.querySelectorAll('.quick-picks [data-item]').forEach(button => {
@@ -446,7 +501,9 @@ orderForm.addEventListener('submit', event => {
     const price = row.querySelector('[name="unit_price[]"]');
     const [minPrice, maxPrice] = known ? catalog[item.value] : [0, 0];
     const priceValue = Number(price.value);
-    const priceMessage = known && Number.isFinite(priceValue) && priceValue >= minPrice && priceValue <= maxPrice
+    const serverPricedItem = item.value === 'Bedsheet with Pillowcase' || item.value === 'Pillow Case';
+    const validPrice = serverPricedItem || (priceValue >= minPrice && priceValue <= maxPrice);
+    const priceMessage = known && Number.isFinite(priceValue) && priceValue >= 0 && validPrice
       ? '' : 'Enter a valid unit price.';
     showFieldError(price, priceCellError(row), priceMessage);
     if (itemMessage || quantityMessage || priceMessage) valid = false;
@@ -491,6 +548,107 @@ def clean_phone(p):
     if not p.startswith("+"):
         p = "+" + p
     return p
+
+
+def price_order(items, phone):
+    """Price selected catalog items for a regular or phone-matched customer."""
+    phone = (phone or "").strip()
+    special = SPECIAL_CUSTOMERS.get(clean_phone(phone), {}) if phone else {}
+    rows = []
+    descriptions = []
+    total = 0.0
+    total_quantity = 0
+    pillowcase_free_remaining = PILLOWCASE_FREE_LIMIT
+
+    if not items:
+        raise ValueError("Add at least one item.")
+
+    for item in items:
+        name = item.get("name", "")
+        if name not in CATALOG:
+            raise ValueError("Choose an item from the catalog.")
+        try:
+            quantity = int(item.get("qty", 0))
+        except (TypeError, ValueError):
+            raise ValueError("Each item quantity must be a whole number.")
+        if quantity < 1:
+            raise ValueError("Each item quantity must be at least 1.")
+
+        detail = ""
+        if name == "Bedsheet with Pillowcase":
+            unit_price = float(special.get("bedsheet_price", BEDSHEET_PRICE))
+            amount = quantity * unit_price
+            detail = (
+                f"{special['name']} special rate: {CURRENCY}{unit_price:.2f} each"
+                if special else f"{CURRENCY}{unit_price:.2f} each"
+            )
+            descriptions.append(
+                f"{name} x {quantity} ({CURRENCY}{unit_price:.2f} each) = {CURRENCY}{amount:.2f}"
+            )
+        elif name == "Pillow Case":
+            if special.get("pillowcases_free"):
+                free_quantity = quantity
+                charged_quantity = 0
+            else:
+                free_quantity = min(quantity, pillowcase_free_remaining)
+                pillowcase_free_remaining -= free_quantity
+                charged_quantity = quantity - free_quantity
+            unit_price = float(PILLOWCASE_PRICE)
+            amount = charged_quantity * unit_price
+            detail = (
+                f"{free_quantity} included; {charged_quantity} extra at "
+                f"{CURRENCY}{unit_price:.2f} each"
+            )
+            if free_quantity:
+                descriptions.append(
+                    f"Pillowcase ({free_quantity} included) = {CURRENCY}0.00"
+                )
+            if charged_quantity:
+                descriptions.append(
+                    f"Pillowcase ({charged_quantity} extra x {CURRENCY}{unit_price:.2f}) "
+                    f"= {CURRENCY}{amount:.2f}"
+                )
+        else:
+            try:
+                unit_price = float(item.get("unit_price", 0))
+            except (TypeError, ValueError):
+                raise ValueError("Enter a valid unit price for each item.")
+            min_price, max_price = CATALOG[name]
+            if not min_price <= unit_price <= max_price:
+                raise ValueError("The unit price is outside the catalog price range.")
+            amount = quantity * unit_price
+            detail = f"{CURRENCY}{unit_price:.2f} each"
+            descriptions.append(
+                f"{name} x {quantity} ({CURRENCY}{unit_price:.2f} each) = {CURRENCY}{amount:.2f}"
+            )
+
+        rows.append({
+            "name": name,
+            "quantity": quantity,
+            "unit_price": unit_price,
+            "amount": amount,
+            "detail": detail,
+        })
+        total += amount
+        total_quantity += quantity
+
+    return {
+        "rows": rows,
+        "summary": "; ".join(descriptions),
+        "total": total,
+        "quantity": total_quantity,
+    }
+
+
+@app.route("/price", methods=["POST"])
+@requires_login
+def price():
+    data = request.get_json(silent=True) or {}
+    try:
+        result = price_order(data.get("items", []), data.get("phone", ""))
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    return result
 
 
 @app.route("/")
@@ -550,23 +708,16 @@ def add():
     if not names or len(names) != len(quantities) or len(names) != len(prices):
         return "Please add at least one valid item.", 400
 
-    lines = []
-    total = 0.0
-    total_quantity = 0
     try:
-        for name, quantity_text, price_text in zip(names, quantities, prices):
-            if name not in CATALOG:
-                return "Unknown laundry item.", 400
-            quantity = int(quantity_text)
-            price = float(price_text)
-            min_price, max_price = CATALOG[name]
-            if quantity < 1 or not min_price <= price <= max_price:
-                return "Check item quantities and prices.", 400
-            total += quantity * price
-            total_quantity += quantity
-            lines.append(f"{name} × {quantity} ({CURRENCY}{price:,.2f} each)")
-    except (TypeError, ValueError):
-        return "Check item quantities and prices.", 400
+        pricing = price_order(
+            [
+                {"name": name, "qty": quantity, "unit_price": price}
+                for name, quantity, price in zip(names, quantities, prices)
+            ],
+            raw_phone,
+        )
+    except ValueError as error:
+        return str(error), 400
 
     with db() as conn:
         cur = conn.execute(
@@ -575,9 +726,9 @@ def add():
             (
                 customer_name,
                 clean_phone(raw_phone),
-                "; ".join(lines),
-                total_quantity,
-                total,
+                pricing["summary"],
+                pricing["quantity"],
+                pricing["total"],
                 received_date,
                 request.form.get("pickup_date") or None,
                 1 if request.form.get("whatsapp_consent") == "1" else 0,
