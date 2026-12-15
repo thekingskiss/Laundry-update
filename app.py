@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import mimetypes
+import math
 from datetime import date, datetime
 from functools import wraps
 
@@ -101,6 +102,8 @@ def init_db():
                 name TEXT NOT NULL,
                 phone TEXT NOT NULL,
                 amount REAL NOT NULL DEFAULT 0,
+                subtotal REAL NOT NULL DEFAULT 0,
+                discount REAL NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'Received',
                 last_message TEXT DEFAULT '',
                 date_received TEXT NOT NULL DEFAULT CURRENT_DATE,
@@ -121,6 +124,10 @@ def init_db():
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(orders)")]
         if "amount" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN amount REAL NOT NULL DEFAULT 0")
+        if "subtotal" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN subtotal REAL NOT NULL DEFAULT 0")
+        if "discount" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN discount REAL NOT NULL DEFAULT 0")
         if "date_received" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN date_received TEXT")
         if "pickup_date" not in cols:
@@ -145,6 +152,7 @@ def init_db():
             conn.execute("ALTER TABLE orders ADD COLUMN paid_at TEXT")
         if "handled_by" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN handled_by TEXT")
+        conn.execute("UPDATE orders SET subtotal=amount WHERE subtotal=0 AND discount=0")
         conn.execute(
             "UPDATE orders SET date_received = date('now', 'localtime') "
             "WHERE date_received IS NULL OR TRIM(date_received) = '' "
@@ -232,6 +240,8 @@ PAGE = """
   .quick-picks{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.quick-picks button,.outline-button{border:1px solid #a8c7c2;background:#fff;color:#17655f;border-radius:8px;padding:8px 11px;cursor:pointer;font-size:13px}
   .quick-picks button:hover,.outline-button:hover{background:#eaf5f3}.order-summary{background:#edf7f5;border:1px solid #d3e9e5;border-radius:12px;padding:18px;align-self:start;position:sticky;top:16px}
   .summary-label{font-size:13px;color:#536b66}.total{font-size:27px;font-weight:800;color:#0c655f;margin:7px 0 14px;white-space:nowrap}
+  .summary-breakdown{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13px;color:#526661}.summary-breakdown strong{font-variant-numeric:tabular-nums}
+  .discount-field{display:grid;gap:5px;margin:10px 0;color:#415651;font-size:13px;font-weight:650}.discount-field input{text-align:right}
   .payment-note{font-size:12px;line-height:1.5;color:#526661;border-top:1px solid #d3e9e5;padding-top:12px}
   .primary-button{width:100%;margin-top:18px;background:var(--teal);color:white;border:0;border-radius:9px;padding:13px 16px;font-weight:750;font-size:15px;cursor:pointer}
   .primary-button:hover{background:#066b66}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:white}
@@ -328,6 +338,9 @@ PAGE = """
       </fieldset>
     </div>
     <aside class="order-summary">
+      <div class="summary-breakdown"><span>Items subtotal</span><strong>{{ currency }}<span id="order-subtotal">0.00</span></strong></div>
+      <label class="discount-field">Discount ({{ currency }})<input id="order-discount" name="discount" type="number" min="0" step="0.01" value="0.00" inputmode="decimal" aria-describedby="discount-error"><span id="discount-error" class="field-error">Discount cannot exceed the items subtotal.</span></label>
+      <div class="summary-breakdown"><span>Discount</span><strong>−{{ currency }}<span id="discount-display">0.00</span></strong></div>
       <div class="summary-label">Total to pay</div>
       <div class="total">{{ currency }}<span id="order-total">0.00</span></div>
       <div class="payment-note">Payment is received at drop-off and pickup only.</div>
@@ -358,7 +371,7 @@ PAGE = """
 {% if not orders %}<tr><td colspan="12" class="empty-state"><div class="empty-icon">🧺</div>No orders yet. Add your first one above.</td></tr>{% endif %}
 {% for o in orders %}
 <tr class="order-row" data-status="{{ o.status }}" data-paid="{{ 'Paid' if o.paid else 'Unpaid' }}" data-search="{{ (o.id|string ~ ' ' ~ o.name ~ ' ' ~ o.phone)|lower }}">
-  <td>{{ o.id }}</td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
+  <td>{{ o.id }}</td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{% if o.discount %}<small class="pay-sub">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }} · Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><br>{% endif %}{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
   <td>
     <form class="status-form" method="post" action="{{ url_for('set_status', order_id=o.id) }}">
       <select class="status-select status-{{ status_classes[o.status] }}" name="status" data-order-id="{{ o.id }}" data-order-paid="{{ o.paid }}" data-order-amount="{{ '%.2f'|format(o.amount) }}">
@@ -389,6 +402,8 @@ const currency = {{ currency|tojson }};
 const priceUrl = {{ url_for('price')|tojson }};
 const orderForm = document.getElementById('new-order-form');
 const receivedDateInput = document.getElementById('date-received');
+const discountInput = document.getElementById('order-discount');
+let orderSubtotal = 0;
 const todayDate = {{ today|tojson }};
 document.getElementById('received-date-today').addEventListener('click', () => {
   receivedDateInput.value = todayDate;
@@ -461,6 +476,21 @@ function calculateTotal() {
   priceTimer = setTimeout(requestPrice, 120);
 }
 
+function updateDiscountTotal() {
+  const rawValue = discountInput.value.trim();
+  const discount = rawValue === '' ? 0 : Number(rawValue);
+  const valid = Number.isFinite(discount) && discount >= 0 && discount <= orderSubtotal;
+  const error = document.getElementById('discount-error');
+  const message = valid ? '' : `Discount must be between ${currency}0.00 and ${currency}${orderSubtotal.toFixed(2)}.`;
+  showFieldError(discountInput, error, message);
+  const appliedDiscount = Number.isFinite(discount) ? Math.min(orderSubtotal, Math.max(0, discount)) : 0;
+  document.getElementById('order-subtotal').textContent = orderSubtotal.toFixed(2);
+  document.getElementById('discount-display').textContent = appliedDiscount.toFixed(2);
+  document.getElementById('order-total').textContent = Math.max(0, orderSubtotal - appliedDiscount).toFixed(2);
+  return valid;
+}
+discountInput.addEventListener('input', updateDiscountTotal);
+
 async function requestPrice() {
   const requestId = ++priceRequest;
   const selectedRows = [...rows.querySelectorAll('.item-row')]
@@ -469,7 +499,8 @@ async function requestPrice() {
   error.textContent = '';
   error.classList.remove('visible');
   if (!selectedRows.length) {
-    document.getElementById('order-total').textContent = '0.00';
+    orderSubtotal = 0;
+    updateDiscountTotal();
     rows.querySelectorAll('.item-row .line-total').forEach(line => line.textContent = `${currency}0.00`);
     return;
   }
@@ -499,7 +530,8 @@ async function requestPrice() {
       const repeatedUnitPrice = `${currency}${priced.unit_price.toFixed(2)} each`;
       detail.textContent = priced.detail === repeatedUnitPrice ? '' : priced.detail;
     });
-    document.getElementById('order-total').textContent = result.total.toFixed(2);
+    orderSubtotal = result.total;
+    updateDiscountTotal();
   } catch (problem) {
     if (requestId !== priceRequest) return;
     error.textContent = problem.message;
@@ -598,6 +630,7 @@ orderForm.addEventListener('submit', event => {
   showFieldError(name, document.getElementById('name-error'), nameError);
   showFieldError(phone, document.getElementById('phone-error'), phoneError);
   valid = !nameError && !phoneError;
+  if (!updateDiscountTotal()) valid = false;
   const receivedDateError = receivedDateInput.value ? '' : 'Choose a date received.';
   showFieldError(receivedDateInput, document.getElementById('date-received-error'), receivedDateError);
   if (receivedDateError) valid = false;
@@ -865,6 +898,16 @@ def add():
     except ValueError as error:
         return str(error), 400
 
+    try:
+        discount = float(request.form.get("discount", "0") or 0)
+    except (TypeError, ValueError):
+        return "Enter a valid discount amount.", 400
+    subtotal = round(float(pricing["total"]), 2)
+    if not math.isfinite(discount) or discount < 0 or discount > subtotal:
+        return "Discount must be a valid amount between zero and the items subtotal.", 400
+    discount = round(discount, 2)
+    order_total = round(subtotal - discount, 2)
+
     with db() as conn:
         handled_by = request.form.get("handled_by", "").strip() or None
         if handled_by:
@@ -872,15 +915,17 @@ def add():
             if member is None:
                 return "Choose an active staff member.", 400
         cur = conn.execute(
-            "INSERT INTO orders (name, phone, item, quantity, amount, date_received, pickup_date, "
+            "INSERT INTO orders (name, phone, item, quantity, amount, subtotal, discount, date_received, pickup_date, "
             "whatsapp_consent, notes, payment_method, payment_moment, payment_reference, handled_by) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_name,
                 clean_phone(raw_phone),
                 pricing["summary"],
                 pricing["quantity"],
-                pricing["total"],
+                order_total,
+                subtotal,
+                discount,
                 received_date,
                 request.form.get("pickup_date") or None,
                 1 if request.form.get("whatsapp_consent") == "1" else 0,
@@ -976,6 +1021,8 @@ def receipt(order_id):
         f"Date received: {order['date_received']}",
         f"Customer: {order['name']}",
         f"Items: {order['item']}",
+        *([f"Subtotal: {CURRENCY}{order['subtotal']:,.2f}"] if order["discount"] else []),
+        *([f"Discount: -{CURRENCY}{order['discount']:,.2f}"] if order["discount"] else []),
         f"Total: {CURRENCY}{order['amount']:,.2f}",
         f"Payment: {'Paid by' if order['paid'] else 'Unpaid'} {order['payment_method']}",
         *([f"Paid at: {order['payment_moment']}"] if order['paid'] and order['payment_moment'] else []),
@@ -994,7 +1041,9 @@ h1{text-align:center;font-size:20px}.rule{border-top:1px dashed #777;margin:14px
 @media print{button{display:none}body{margin:0 auto}}</style></head>
 <body><h1>Receipt from {{ shop }}</h1><div class="line"><b>Order #{{ order.id }}</b><span>{{ order.date_received }}</span></div>
 <div>{{ order.name }} · {{ order.phone }}</div><div class="rule"></div>
-<div>{{ order.item }}</div><div class="line"><b>Total</b><b>{{ currency }}{{ '%.2f'|format(order.amount) }}</b></div>
+<div>{{ order.item }}</div>
+{% if order.discount %}<div class="line"><span>Subtotal</span><span>{{ currency }}{{ '%.2f'|format(order.subtotal) }}</span></div><div class="line"><span>Discount</span><span>−{{ currency }}{{ '%.2f'|format(order.discount) }}</span></div>{% endif %}
+<div class="line"><b>Total</b><b>{{ currency }}{{ '%.2f'|format(order.amount) }}</b></div>
 <div class="line"><span>Payment</span><span>{{ ('Paid by ' ~ order.payment_method) if order.paid else 'Unpaid' }}</span></div>
 {% if order.paid and order.payment_moment %}<div class="line"><span>Paid at</span><span>{{ order.payment_moment }}</span></div>{% endif %}
 {% if order.paid and order.paid_at %}<div class="line"><span>Payment date</span><span>{{ order.paid_at[:10] }}</span></div>{% endif %}
