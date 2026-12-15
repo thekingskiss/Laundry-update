@@ -283,7 +283,7 @@ PAGE = """
   .service-label{display:inline-block;color:#08776f;background:#e7f4f1;border-radius:999px;padding:3px 7px;font-size:10px;font-weight:750;white-space:nowrap;margin-bottom:4px}
   .item-preview{max-width:260px;font-size:12px;line-height:1.4}.item-preview-line{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item-more{display:inline-block;margin-top:3px;color:#08776f;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap}
   .empty-state{text-align:center;padding:36px 16px;color:#637570}.empty-icon{font-size:32px;margin-bottom:8px}
-  .order-pagination{display:flex;justify-content:center;align-items:center;gap:8px;padding:16px 4px 2px}.page-summary{font-size:12px;color:#637570;margin-right:6px}.page-control,.page-dot{width:34px;height:34px;border:1px solid #cbd8d5;border-radius:50%;background:#fff;color:#17655f;cursor:pointer;font-weight:700}.page-dot{font-size:0;width:12px;height:12px;padding:0;background:#d5e2df;border-color:#d5e2df}.page-dot.active{width:24px;height:24px;font-size:12px;color:#fff;background:var(--teal);border-color:var(--teal)}.page-control:disabled{opacity:.4;cursor:default}.page-control[hidden],.order-pagination[hidden]{display:none}
+  .order-pagination{display:flex;justify-content:center;align-items:center;gap:8px;padding:16px 4px 2px}.page-control,.page-dot{width:34px;height:34px;border:1px solid #cbd8d5;border-radius:50%;background:#fff;color:#17655f;cursor:pointer;font-weight:700}.page-dot{font-size:0;width:12px;height:12px;padding:0;background:#d5e2df;border-color:#d5e2df}.page-dot.active{width:24px;height:24px;font-size:12px;color:#fff;background:var(--teal);border-color:var(--teal)}.page-control:disabled{opacity:.4;cursor:default}.page-control[hidden],.order-pagination[hidden]{display:none}
   .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
   .date-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -708,12 +708,6 @@ function renderOrderPagination(pageCount, resultCount) {
   const pagination = document.getElementById('order-pagination');
   pagination.replaceChildren();
   pagination.hidden = false;
-  const start = resultCount ? currentOrderPage * ordersPerPage + 1 : 0;
-  const end = Math.min((currentOrderPage + 1) * ordersPerPage, resultCount);
-  const summary = document.createElement('span');
-  summary.className = 'page-summary';
-  summary.textContent = `Showing ${start}–${end} of ${resultCount} orders`;
-  pagination.append(summary);
   if (!resultCount) return;
   pagination.hidden = false;
   const previous = document.createElement('button');
