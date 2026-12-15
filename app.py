@@ -21,6 +21,7 @@ SHOP = os.getenv("SHOP_NAME", "Mum's Love Laundry")
 STATUSES = ["Received", "Washing", "Washed", "Ironing", "Ready for pickup", "Completed"]
 PAYMENT_METHODS = ["Cash", "MoMo", "Bank transfer", "Card"]
 PAYMENT_MOMENTS = ["Drop-off", "Pickup"]
+SERVICE_TYPES = ["Wash and iron", "Wash only", "Iron only"]
 
 # Prices transcribed from the supplied Mum's Love Laundry price list (GH₵).
 # Items with a range let staff choose the exact unit price for that order.
@@ -76,12 +77,12 @@ if AZAH_PHONE:
 PAYMENT_NOTE = "Payment is strictly received at drop-off and pickup only."
 
 MESSAGES = {
-    "Received": "Hi {name}, {shop} has received your laundry (order #{id}). Items: {items}. Amount to be paid: {amount}.",
-    "Washing": "Hi {name}, your laundry (order #{id}) is now being washed. Items: {items}. Amount to be paid: {amount}.",
-    "Washed": "Hi {name}, your laundry (order #{id}) has been washed and is ready for ironing. Items: {items}. Amount to be paid: {amount}.",
-    "Ironing": "Hi {name}, your laundry (order #{id}) is now being ironed. Items: {items}. Amount to be paid: {amount}.",
-    "Ready for pickup": "Hi {name}, good news! Your laundry (order #{id}) is ready for pickup at {shop}. Items: {items}. Amount to be paid: {amount}.",
-    "Completed": "Hi {name}, thank you for choosing {shop}! Order #{id} is complete. Items: {items}. Amount paid: {amount}.",
+    "Received": "Hi {name}, {shop} has received your laundry (order #{id}). Service: {service}. Items: {items}. Amount to be paid: {amount}.",
+    "Washing": "Hi {name}, your laundry (order #{id}) is now being washed. Service: {service}. Items: {items}. Amount to be paid: {amount}.",
+    "Washed": "Hi {name}, your laundry (order #{id}) has been washed. Service: {service}. Items: {items}. Amount to be paid: {amount}.",
+    "Ironing": "Hi {name}, your laundry (order #{id}) is now being ironed. Service: {service}. Items: {items}. Amount to be paid: {amount}.",
+    "Ready for pickup": "Hi {name}, good news! Your laundry (order #{id}) is ready for pickup at {shop}. Service: {service}. Items: {items}. Amount to be paid: {amount}.",
+    "Completed": "Hi {name}, thank you for choosing {shop}! Order #{id} is complete. Service: {service}. Items: {items}. Amount paid: {amount}.",
 }
 
 twilio = Client(os.getenv("TWILIO_ACCOUNT_SID"), os.getenv("TWILIO_AUTH_TOKEN"))
@@ -117,7 +118,8 @@ def init_db():
                 payment_reference TEXT,
                 payment_moment TEXT,
                 paid_at TEXT,
-                handled_by TEXT
+                handled_by TEXT,
+                service_type TEXT NOT NULL DEFAULT 'Wash and iron'
             )"""
         )
         # add the amount column to databases created before this update
@@ -152,6 +154,8 @@ def init_db():
             conn.execute("ALTER TABLE orders ADD COLUMN paid_at TEXT")
         if "handled_by" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN handled_by TEXT")
+        if "service_type" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN service_type TEXT NOT NULL DEFAULT 'Wash and iron'")
         conn.execute("UPDATE orders SET subtotal=amount WHERE subtotal=0 AND discount=0")
         conn.execute(
             "UPDATE orders SET date_received = date('now', 'localtime') "
@@ -183,7 +187,7 @@ def send_update(order):
     amount = f"{CURRENCY}{order['amount']:,.2f}"
     body = MESSAGES[order["status"]].format(
         name=order["name"], id=order["id"], shop=SHOP, amount=amount,
-        items=order["item"],
+        items=order["item"], service=order["service_type"],
     )
     body += "\n\n" + PAYMENT_NOTE
     phone = order["phone"]
@@ -276,6 +280,7 @@ PAGE = """
   .paid{color:#17643a;background:#dff5e7;border-radius:999px;padding:5px 8px;font-size:11px;font-weight:700}
   .print-link{display:inline-block;background:#edf5f3;color:#17655f;border-radius:7px;padding:7px 9px;text-decoration:none;white-space:nowrap}
   .detail-link{color:#08776f;font-weight:750;text-decoration:none}.detail-link:hover{text-decoration:underline}.action-links{display:flex;gap:6px;flex-wrap:wrap}
+  .service-label{display:inline-block;color:#08776f;background:#e7f4f1;border-radius:999px;padding:3px 7px;font-size:10px;font-weight:750;white-space:nowrap;margin-bottom:4px}
   .empty-state{text-align:center;padding:36px 16px;color:#637570}.empty-icon{font-size:32px;margin-bottom:8px}
   .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
   .date-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
@@ -305,6 +310,9 @@ PAGE = """
         <label>Handled by<select name="handled_by"><option value="">Select staff (optional)</option>{% for member in staff_members %}<option value="{{ member.id }}">{{ member.name }}</option>{% endfor %}</select></label>
       </div></fieldset>
       <label class="consent"><input type="checkbox" name="whatsapp_consent" value="1">Customer agrees to receive order updates by WhatsApp/SMS</label>
+      <fieldset class="form-section"><legend>Service required</legend><div class="pay-methods service-options" role="radiogroup" aria-label="Laundry service">
+        {% for service in service_types %}<input id="service-{{ loop.index }}" type="radio" name="service_type" value="{{ service }}" {{ 'checked' if loop.first }} {{ 'required' if loop.first }}><label for="service-{{ loop.index }}">{{ service }}</label>{% endfor %}
+      </div></fieldset>
       <fieldset class="form-section"><legend>Items</legend>
         <div class="item-head"><span>Item</span><span>Qty</span><span>Unit price</span><span>Line total</span><span></span></div>
         <div id="item-rows"></div>
@@ -318,7 +326,7 @@ PAGE = """
         </div>
         <button type="button" class="outline-button" id="add-item">+ Add another item</button>
       </fieldset>
-      <fieldset class="form-section"><legend>Payment</legend>
+      <fieldset class="form-section" id="payment-section"><legend>Payment</legend>
         <div class="pay-methods" role="radiogroup" aria-label="Payment method">
           {% for method in payment_methods %}<input id="new-pm-{{ loop.index }}" type="radio" name="payment_method" value="{{ method }}" {{ 'checked' if loop.first }}><label for="new-pm-{{ loop.index }}">{% if method == 'Cash' %}💵{% elif method == 'MoMo' %}📱{% elif method == 'Bank transfer' %}🏦{% else %}💳{% endif %} {{ method }}</label>{% endfor %}
         </div>
@@ -372,7 +380,7 @@ PAGE = """
 {% if not orders %}<tr><td colspan="12" class="empty-state"><div class="empty-icon">🧺</div>No orders yet. Add your first one above.</td></tr>{% endif %}
 {% for o in orders %}
 <tr class="order-row" data-status="{{ o.status }}" data-paid="{{ 'Paid' if o.paid else 'Unpaid' }}" data-search="{{ (o.id|string ~ ' ' ~ o.name ~ ' ' ~ o.phone)|lower }}">
-  <td><a class="detail-link" href="{{ url_for('order_detail', order_id=o.id) }}">{{ o.id }}</a></td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{% if o.discount %}<small class="pay-sub">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }} · Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><br>{% endif %}{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
+  <td><a class="detail-link" href="{{ url_for('order_detail', order_id=o.id) }}">{{ o.id }}</a></td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td><small class="service-label">{{ o.service_type }}</small><br>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{% if o.discount %}<small class="pay-sub">Subtotal {{ currency }}{{ '%.2f'|format(o.subtotal) }} · Discount −{{ currency }}{{ '%.2f'|format(o.discount) }}</small><br>{% endif %}{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
   <td>
     <form class="status-form" method="post" action="{{ url_for('set_status', order_id=o.id) }}">
       <select class="status-select status-{{ status_classes[o.status] }}" name="status" data-order-id="{{ o.id }}" data-order-paid="{{ o.paid }}" data-order-amount="{{ '%.2f'|format(o.amount) }}">
@@ -548,7 +556,7 @@ function updateReferenceVisibility(container, selector) {
   const field = container.querySelector(selector);
   if (field) field.hidden = !['MoMo', 'Bank transfer'].includes(selected);
 }
-const newPaymentSection = document.querySelector('#new-order-form .form-section:nth-of-type(3)');
+const newPaymentSection = document.getElementById('payment-section');
 document.querySelectorAll('#new-order-form input[name="payment_method"]').forEach(input => input.addEventListener('change', () => updateReferenceVisibility(newPaymentSection, '.payment-reference-field')));
 updateReferenceVisibility(newPaymentSection, '.payment-reference-field');
 
@@ -845,6 +853,7 @@ def index():
     ] or ["No payments recorded today"]
     return render_template_string(
         PAGE, orders=orders, statuses=STATUSES, payment_methods=PAYMENT_METHODS,
+        service_types=SERVICE_TYPES,
         shop=SHOP, currency=CURRENCY,
         catalog=CATALOG, today=today, today_count=today_count, staff_members=staff_members,
         ready_count=ready_count, due_today_count=due_today_count,
@@ -860,6 +869,7 @@ def index():
 @requires_login
 def add():
     customer_name = request.form.get("name", "").strip()
+    service_type = request.form.get("service_type", "")
     payment_method = request.form.get("payment_method", "Cash")
     raw_phone = request.form.get("phone", "").strip()
     phone_digits = "".join(character for character in raw_phone if character.isdigit())
@@ -868,6 +878,8 @@ def add():
     )
     if not customer_name:
         return "Customer name is required.", 400
+    if service_type not in SERVICE_TYPES:
+        return "Choose a laundry service.", 400
     if not phone_valid:
         return "Enter exactly 10 digits, or use +233 and 9 digits.", 400
     if payment_method not in PAYMENT_METHODS:
@@ -917,8 +929,8 @@ def add():
                 return "Choose an active staff member.", 400
         cur = conn.execute(
             "INSERT INTO orders (name, phone, item, quantity, amount, subtotal, discount, date_received, pickup_date, "
-            "whatsapp_consent, notes, payment_method, payment_moment, payment_reference, handled_by) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "whatsapp_consent, notes, payment_method, payment_moment, payment_reference, handled_by, service_type) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_name,
                 clean_phone(raw_phone),
@@ -935,6 +947,7 @@ def add():
                 request.form.get("payment_moment", "Pickup") if request.form.get("payment_moment", "Pickup") in PAYMENT_MOMENTS else "Pickup",
                 request.form.get("payment_reference", "").strip()[:120] or None,
                 handled_by,
+                service_type,
             ),
         )
         order = conn.execute("SELECT * FROM orders WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1048,6 +1061,7 @@ def receipt(order_id):
         f"Order #{order['id']}",
         f"Date received: {order['date_received']}",
         f"Customer: {order['name']}",
+        f"Service: {order['service_type']}",
         f"Items: {order['item']}",
         *([f"Subtotal: {CURRENCY}{order['subtotal']:,.2f}"] if order["discount"] else []),
         *([f"Discount: -{CURRENCY}{order['discount']:,.2f}"] if order["discount"] else []),
@@ -1069,7 +1083,7 @@ h1{text-align:center;font-size:20px}.rule{border-top:1px dashed #777;margin:14px
 @media print{button{display:none}body{margin:0 auto}}</style></head>
 <body><h1>Receipt from {{ shop }}</h1><div class="line"><b>Order #{{ order.id }}</b><span>{{ order.date_received }}</span></div>
 <div>{{ order.name }} · {{ order.phone }}</div><div class="rule"></div>
-<div>{{ order.item }}</div>
+<div><b>Service:</b> {{ order.service_type }}</div><div>{{ order.item }}</div>
 {% if order.discount %}<div class="line"><span>Subtotal</span><span>{{ currency }}{{ '%.2f'|format(order.subtotal) }}</span></div><div class="line"><span>Discount</span><span>−{{ currency }}{{ '%.2f'|format(order.discount) }}</span></div>{% endif %}
 <div class="line"><b>Total</b><b>{{ currency }}{{ '%.2f'|format(order.amount) }}</b></div>
 <div class="line"><span>Payment</span><span>{{ ('Paid by ' ~ order.payment_method) if order.paid else 'Unpaid' }}</span></div>

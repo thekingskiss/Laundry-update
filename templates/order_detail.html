@@ -15,6 +15,7 @@
 <div class="detail-grid">
 <section class="card detail-card"><h2>Customer</h2><dl class="detail-list">
 <div><dt>Name</dt><dd>{{ order.name }}</dd></div><div><dt>Phone</dt><dd><a href="tel:{{ order.phone }}">{{ order.phone }}</a></dd></div>
+<div><dt>Service</dt><dd>{{ order.service_type }}</dd></div>
 <div><dt>Order updates</dt><dd>{{ 'WhatsApp/SMS consent given' if order.whatsapp_consent else 'No consent recorded' }}</dd></div>
 {% if staff_name %}<div><dt>Handled by</dt><dd>{{ staff_name }}</dd></div>{% endif %}
 </dl></section>
