@@ -873,7 +873,7 @@ def index():
         staff_members = conn.execute("SELECT id, name FROM staff WHERE active=1 ORDER BY name COLLATE NOCASE").fetchall()
         orders = conn.execute(
             "SELECT * FROM orders "
-            "ORDER BY CASE WHEN status = 'Ready for pickup' THEN 0 ELSE 1 END, id DESC"
+            "ORDER BY date_received DESC, id DESC"
         ).fetchall()
     today_count = sum(1 for order in orders if order["date_received"] == today)
     ready_count = sum(1 for order in orders if order["status"] == "Ready for pickup")
