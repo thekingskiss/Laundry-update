@@ -322,6 +322,16 @@ def register_staff_pages(app, requires_login, database, shop, currency, catalog_
             outstanding = connection.execute(
                 "SELECT COALESCE(SUM(amount), 0) FROM orders WHERE paid=0"
             ).fetchone()[0]
+            period_outstanding = connection.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM orders WHERE paid=0 "
+                "AND substr(date_received, 1, 10) BETWEEN ? AND ?",
+                (start_text, end_text),
+            ).fetchone()[0]
+            previous_outstanding = connection.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM orders WHERE paid=0 "
+                "AND substr(date_received, 1, 10) BETWEEN ? AND ?",
+                (previous_start_text, previous_end_text),
+            ).fetchone()[0]
             order_count = connection.execute(
                 "SELECT COUNT(*) FROM orders WHERE substr(date_received, 1, 10) BETWEEN ? AND ?",
                 (start_text, end_text),
@@ -507,13 +517,15 @@ def register_staff_pages(app, requires_login, database, shop, currency, catalog_
             "collected": _comparison(collected, previous_collected),
             "revenue": _comparison(revenue, previous_revenue),
             "orders": _comparison(order_count, previous_order_count),
+            "outstanding": _comparison(period_outstanding, previous_outstanding),
             "attendance": _comparison(attendance_rate_value, previous_rate),
         }
         return render_template(
             "analytics.html", shop=shop, page="analytics", period=period, label=label,
             start=start_text, end=end_text, currency=currency, collected=collected,
             outstanding=outstanding, order_count=order_count, attendance_rate=attendance_rate,
-            attendance_neutral=attendance_neutral, revenue=revenue, comparisons=comparisons,
+            period_outstanding=period_outstanding, attendance_neutral=attendance_neutral,
+            revenue=revenue, comparisons=comparisons,
             daily_totals=daily_totals, methods=methods, performance=performance,
             unassigned=unassigned, attendance=attendance_summary, age_buckets=age_buckets,
             oldest_unpaid=oldest_unpaid, overdue_pickups=overdue_pickups, unclaimed=unclaimed,

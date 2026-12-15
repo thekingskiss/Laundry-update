@@ -14,7 +14,7 @@
 <section class="stats" aria-label="Period summary">
 <div class="stat"><small>Cash collected</small><strong>{{ currency }}{{ '%.2f'|format(collected) }}</strong><span class="comparison {{ comparisons.collected.tone }}">{{ comparisons.collected.text }}</span></div>
 <div class="stat"><small>Order revenue</small><strong>{{ currency }}{{ '%.2f'|format(revenue) }}</strong><span class="comparison {{ comparisons.revenue.tone }}">{{ comparisons.revenue.text }}</span></div>
-<div class="stat"><small>Outstanding · all time</small><strong>{{ currency }}{{ '%.2f'|format(outstanding) }}</strong><small>Current unpaid balance</small></div>
+<div class="stat"><small>Unpaid · period orders</small><strong>{{ currency }}{{ '%.2f'|format(period_outstanding) }}</strong><span class="comparison {{ comparisons.outstanding.tone }}">{{ comparisons.outstanding.text }}</span></div>
 <div class="stat"><small>Orders received</small><strong>{{ order_count }}</strong><span class="comparison {{ comparisons.orders.tone }}">{{ comparisons.orders.text }}</span></div>
 <div class="stat"><small>Attendance rate</small><strong class="{{ 'neutral' if attendance_neutral }}">{{ attendance_rate }}</strong>{% if not attendance_neutral %}<span class="comparison {{ comparisons.attendance.tone }}">{{ comparisons.attendance.text }}</span>{% endif %}</div>
 </section>
@@ -39,7 +39,7 @@
 </div></section>
 
 <section class="split">
-<article class="card"><h2>Outstanding by age</h2><div class="age-grid">
+<article class="card"><h2>Outstanding by age · All time {{ currency }}{{ '%.2f'|format(outstanding) }}</h2><div class="age-grid">
 {% for bucket in age_buckets %}<div class="age-box"><small>{{ bucket.label }} · {{ bucket.count }} orders</small><strong>{{ currency }}{{ '%.2f'|format(bucket.total) }}</strong></div>{% endfor %}
 </div><h3>Oldest unpaid orders</h3><div class="table-wrap"><table><thead><tr><th>Order / customer</th><th>Phone</th><th>Age</th><th class="num">Amount</th></tr></thead><tbody>
 {% for order in oldest_unpaid %}<tr><td>#{{ order.id }} · {{ order.name }}</td><td>{{ order.phone }}</td><td>{{ order.age }} days</td><td class="num">{{ currency }}{{ '%.2f'|format(order.amount) }}</td></tr>{% else %}<tr><td colspan="4" class="empty">No unpaid orders.</td></tr>{% endfor %}
