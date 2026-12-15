@@ -42,7 +42,7 @@ CATALOG = {
     "Comforter (Student)": (20, 20), "Comforter (Double)": (30, 30),
     "Comforter (Queen)": (40, 40), "Comforter (King)": (80, 80),
     "Suit": (30, 30), "Smock sleeveless": (30, 30), "Smock with sleeves": (35, 35),
-    "Kaftan": (20, 20), "Kaftan (Long)": (25, 25), "Jarabier": (15, 15),
+    "Kaftan": (20, 20), "Kaftan (Long)": (25, 25), "Jarabier": (20, 20),
     "Kente Cloth (Men's)": (40, 40), "Women's cloth (Sleet & Kaba)": (25, 25),
     "Men's cloth (not Kente)": (35, 35), "Uniform": (15, 15), "Dress Lace": (20, 20),
     "Kaba Lace": (30, 30), "Singlet": (3, 3), "Face Towel": (2, 2),
