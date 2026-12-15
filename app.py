@@ -1,5 +1,4 @@
 import os
-import re
 import sqlite3
 import mimetypes
 from datetime import date
@@ -234,7 +233,7 @@ PAGE = """
     <div class="order-main">
       <fieldset class="form-section"><legend>Customer</legend><div class="field-grid">
         <label>Customer name<input id="customer-name" name="name" placeholder="Enter customer name" required><span class="field-error" id="name-error">Enter the customer's name.</span></label>
-        <label>Phone number<input id="customer-phone" name="phone" placeholder="+233201234567" required><span class="field-error" id="phone-error">Enter a valid phone number.</span></label>
+        <label>Phone number<input id="customer-phone" name="phone" type="tel" inputmode="tel" placeholder="0201234567 or +233201234567" required><span class="field-error" id="phone-error">Enter exactly 10 digits, or use +233 and 9 digits.</span></label>
       </div></fieldset>
       <label class="consent"><input type="checkbox" name="whatsapp_consent" value="1">Customer agrees to receive order updates by WhatsApp/SMS</label>
       <fieldset class="form-section"><legend>Items</legend>
@@ -404,9 +403,11 @@ orderForm.addEventListener('submit', event => {
   let valid = true;
   const name = document.getElementById('customer-name');
   const phone = document.getElementById('customer-phone');
-  const normalizedPhone = phone.value.replace(/[ ()-]/g, '');
+  const phoneDigits = phone.value.replace(/[^0-9]/g, '');
   const nameError = name.value.trim() ? '' : "Enter the customer's name.";
-  const phoneError = /^[+]?[0-9]{9,15}$/.test(normalizedPhone) ? '' : 'Enter a valid phone number.';
+  const phoneValid = (phoneDigits.length === 10 && phoneDigits.startsWith('0'))
+    || (phoneDigits.length === 12 && phoneDigits.startsWith('233'));
+  const phoneError = phoneValid ? '' : 'Enter exactly 10 digits, or use +233 and 9 digits.';
   showFieldError(name, document.getElementById('name-error'), nameError);
   showFieldError(phone, document.getElementById('phone-error'), phoneError);
   valid = !nameError && !phoneError;
@@ -504,11 +505,14 @@ def index():
 def add():
     customer_name = request.form.get("name", "").strip()
     raw_phone = request.form.get("phone", "").strip()
-    normalized_phone = re.sub(r"[\s()-]", "", raw_phone)
+    phone_digits = "".join(character for character in raw_phone if character.isdigit())
+    phone_valid = (len(phone_digits) == 10 and phone_digits.startswith("0")) or (
+        len(phone_digits) == 12 and phone_digits.startswith("233")
+    )
     if not customer_name:
         return "Customer name is required.", 400
-    if not re.fullmatch(r"\+?\d{9,15}", normalized_phone):
-        return "Enter a valid phone number.", 400
+    if not phone_valid:
+        return "Enter exactly 10 digits, or use +233 and 9 digits.", 400
 
     names = request.form.getlist("item_name[]")
     quantities = request.form.getlist("item_quantity[]")
@@ -540,7 +544,7 @@ def add():
             "whatsapp_consent, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_name,
-                clean_phone(normalized_phone),
+                clean_phone(raw_phone),
                 "; ".join(lines),
                 total_quantity,
                 total,
