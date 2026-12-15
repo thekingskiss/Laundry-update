@@ -17,6 +17,7 @@ DB = "laundry.db"
 SHOP = os.getenv("SHOP_NAME", "Mum's Love Laundry")
 
 STATUSES = ["Received", "Washing", "Washed", "Ironing", "Ready for pickup", "Completed"]
+PAYMENT_METHODS = ["Cash", "MoMo"]
 
 # Prices transcribed from the supplied Mum's Love Laundry price list (GH₵).
 # Items with a range let staff choose the exact unit price for that order.
@@ -102,7 +103,8 @@ def init_db():
                 quantity INTEGER NOT NULL DEFAULT 1,
                 whatsapp_consent INTEGER NOT NULL DEFAULT 0,
                 paid INTEGER NOT NULL DEFAULT 0,
-                notes TEXT NOT NULL DEFAULT ''
+                notes TEXT NOT NULL DEFAULT '',
+                payment_method TEXT NOT NULL DEFAULT 'Cash'
             )"""
         )
         # add the amount column to databases created before this update
@@ -123,6 +125,8 @@ def init_db():
             conn.execute("ALTER TABLE orders ADD COLUMN paid INTEGER NOT NULL DEFAULT 0")
         if "notes" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+        if "payment_method" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'Cash'")
         conn.execute(
             "UPDATE orders SET date_received = date('now', 'localtime') "
             "WHERE date_received IS NULL OR TRIM(date_received) = '' "
@@ -270,6 +274,11 @@ PAGE = """
         <button type="button" class="outline-button" id="add-item">+ Add another item</button>
       </fieldset>
       <fieldset class="form-section"><legend>Dates &amp; notes</legend>
+        <label style="max-width:320px">Payment mode
+          <select name="payment_method" required>
+            {% for method in payment_methods %}<option value="{{ method }}">{{ method }}</option>{% endfor %}
+          </select>
+        </label>
         <label style="max-width:360px">Date received<div class="date-input-row"><input id="date-received" name="date_received" type="date" value="{{ today }}" required><button type="button" class="outline-button" id="received-date-today">Today</button></div>
           <span class="pickup-help">Defaults to today. Choose another date to backdate an order.</span>
           <span class="field-error" id="date-received-error">Choose a date received.</span>
@@ -321,6 +330,11 @@ PAGE = """
   <td>
     <form class="status-form" method="post" action="{{ url_for('set_paid', order_id=o.id) }}">
       <label class="paid-pill"><input type="checkbox" name="paid" value="1" {{ 'checked' if o.paid }} onchange="this.form.submit()"><span class="{{ 'paid' if o.paid else 'unpaid' }}">{{ 'Paid' if o.paid else 'Unpaid' }}</span></label>
+    </form>
+    <form class="status-form" method="post" action="{{ url_for('set_payment_method', order_id=o.id) }}">
+      <select aria-label="Payment method for order {{ o.id }}" name="payment_method" onchange="this.form.submit()">
+        {% for method in payment_methods %}<option value="{{ method }}" {{ 'selected' if method == o.payment_method }}>{{ method }}</option>{% endfor %}
+      </select>
     </form>
   </td>
   <td class="tag">{{ o.last_message }}</td>
@@ -670,7 +684,8 @@ def index():
         order["amount"] for order in orders if not order["paid"]
     )
     return render_template_string(
-        PAGE, orders=orders, statuses=STATUSES, shop=SHOP, currency=CURRENCY,
+        PAGE, orders=orders, statuses=STATUSES, payment_methods=PAYMENT_METHODS,
+        shop=SHOP, currency=CURRENCY,
         catalog=CATALOG, today=today, today_count=today_count,
         ready_count=ready_count, due_today_count=due_today_count,
         expected_amount=expected_amount,
@@ -684,6 +699,7 @@ def index():
 @requires_login
 def add():
     customer_name = request.form.get("name", "").strip()
+    payment_method = request.form.get("payment_method", "Cash")
     raw_phone = request.form.get("phone", "").strip()
     phone_digits = "".join(character for character in raw_phone if character.isdigit())
     phone_valid = (len(phone_digits) == 10 and phone_digits.startswith("0")) or (
@@ -693,6 +709,8 @@ def add():
         return "Customer name is required.", 400
     if not phone_valid:
         return "Enter exactly 10 digits, or use +233 and 9 digits.", 400
+    if payment_method not in PAYMENT_METHODS:
+        return "Choose Cash or MoMo as the payment method.", 400
     received_value = request.form.get("date_received", "").strip()
     if not received_value:
         received_date = date.today().isoformat()
@@ -722,7 +740,7 @@ def add():
     with db() as conn:
         cur = conn.execute(
             "INSERT INTO orders (name, phone, item, quantity, amount, date_received, pickup_date, "
-            "whatsapp_consent, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "whatsapp_consent, notes, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_name,
                 clean_phone(raw_phone),
@@ -733,6 +751,7 @@ def add():
                 request.form.get("pickup_date") or None,
                 1 if request.form.get("whatsapp_consent") == "1" else 0,
                 request.form.get("notes", "").strip(),
+                payment_method,
             ),
         )
         order = conn.execute("SELECT * FROM orders WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -764,6 +783,20 @@ def set_paid(order_id):
     return redirect(url_for("index"))
 
 
+@app.route("/payment-method/<int:order_id>", methods=["POST"])
+@requires_login
+def set_payment_method(order_id):
+    payment_method = request.form.get("payment_method")
+    if payment_method not in PAYMENT_METHODS:
+        return "Choose Cash or MoMo as the payment method.", 400
+    with db() as conn:
+        conn.execute(
+            "UPDATE orders SET payment_method=? WHERE id=?",
+            (payment_method, order_id),
+        )
+    return redirect(url_for("index"))
+
+
 @app.route("/receipt/<int:order_id>")
 @requires_login
 def receipt(order_id):
@@ -778,7 +811,7 @@ def receipt(order_id):
         f"Customer: {order['name']}",
         f"Items: {order['item']}",
         f"Total: {CURRENCY}{order['amount']:,.2f}",
-        f"Payment: {'Paid' if order['paid'] else 'Unpaid'}",
+        f"Payment: {'Paid by' if order['paid'] else 'Method selected'} {order['payment_method']}",
         *([f"Expected pickup: {order['pickup_date']}"] if order['pickup_date'] else []),
         *([f"Notes: {order['notes']}"] if order['notes'] else []),
         "Payment is received at drop-off and pickup only.",
@@ -793,7 +826,7 @@ h1{text-align:center;font-size:20px}.rule{border-top:1px dashed #777;margin:14px
 <body><h1>Receipt from {{ shop }}</h1><div class="line"><b>Order #{{ order.id }}</b><span>{{ order.date_received }}</span></div>
 <div>{{ order.name }} · {{ order.phone }}</div><div class="rule"></div>
 <div>{{ order.item }}</div><div class="line"><b>Total</b><b>{{ currency }}{{ '%.2f'|format(order.amount) }}</b></div>
-<div class="line"><span>Payment</span><span>{{ 'Paid' if order.paid else 'Unpaid' }}</span></div>
+<div class="line"><span>Payment</span><span>{{ ('Paid by ' ~ order.payment_method) if order.paid else ('Unpaid - ' ~ order.payment_method ~ ' selected') }}</span></div>
 {% if order.pickup_date %}<div class="line"><span>Expected pickup</span><span>{{ order.pickup_date }}</span></div>{% endif %}
 {% if order.notes %}<p class="notes">Notes: {{ order.notes }}</p>{% endif %}
 <div class="rule"></div><p>Payment is received at drop-off and pickup only.</p>
