@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attendance · {{ shop }}</title><link rel="stylesheet" href="{{ url_for('static', filename='staff.css') }}"></head>
+<body><main class="wrap">
+<header class="topbar"><h1>🧺 {{ shop }} · Attendance</h1><nav class="nav-links" aria-label="Main navigation">
+<a href="{{ url_for('index') }}">Orders</a><a class="active" href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a>
+</nav></header>
+<section class="stats" aria-label="Today's attendance">
+<div class="stat"><small>On shift</small><strong>{{ n_in }}</strong></div><div class="stat"><small>Stepped out</small><strong>{{ n_away }}</strong></div>
+<div class="stat"><small>Not clocked in</small><strong>{{ n_none }}</strong></div><div class="stat"><small>Late today</small><strong>{{ n_late }}</strong></div>
+</section>
+<section class="card"><div class="section-top"><h2>Today · {{ today }}</h2><span class="muted">Shift starts {{ shift }} · {{ grace }} minute grace</span></div>
+<div class="table-scroll"><table><thead><tr><th>Staff member</th><th>Status</th><th>Clock in</th><th>Clock out</th><th>Break time</th><th>Actions</th></tr></thead><tbody>
+{% for person in rows %}<tr><td><strong>{{ person.name }}</strong>{% if person.role %}<br><small class="muted">{{ person.role }}</small>{% endif %}</td>
+<td><span class="pill {{ person.style }}">{{ person.label }}</span></td><td>{{ person.clock_in }}{% if person.late %} <span class="late">Late</span>{% endif %}</td><td>{{ person.clock_out }}</td><td>{{ person.break_time }}</td><td>
+{% if person.state == 'none' %}<form class="inline" method="post" action="{{ url_for('attendance_action', staff_id=person.id, action='in') }}"><button class="primary">Clock in</button></form>
+{% elif person.state == 'in' %}<form class="inline" method="post" action="{{ url_for('attendance_action', staff_id=person.id, action='step_out') }}"><input name="reason" maxlength="250" placeholder="Reason (optional)" aria-label="Reason for stepping out"><button class="warn">Step out</button></form><form class="inline" method="post" action="{{ url_for('attendance_action', staff_id=person.id, action='out') }}"><button>Clock out</button></form>
+{% elif person.state == 'away' %}<form class="inline" method="post" action="{{ url_for('attendance_action', staff_id=person.id, action='back') }}"><button class="primary">Back at work</button></form>
+{% else %}<span class="muted">Shift ended</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">No staff yet. Add your first team member below.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="card"><h2>Mid-work absences · Today</h2><div class="table-scroll"><table><thead><tr><th>Staff member</th><th>Left</th><th>Returned</th><th>Duration</th><th>Reason</th></tr></thead><tbody>
+{% for item in absences %}<tr><td>{{ item.name }}</td><td>{{ item.left }}</td><td>{{ item.returned }}</td><td>{{ item.duration }}</td><td>{{ item.reason }}</td></tr>
+{% else %}<tr><td colspan="5" class="empty">No mid-work absences recorded today.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="card"><h2>Add staff member</h2><form class="add-staff" method="post" action="{{ url_for('add_staff') }}"><input name="name" placeholder="Full name" maxlength="100" required><input name="role" placeholder="Role (optional)" maxlength="100"><button class="primary">Add staff</button></form><p class="note">Attendance rate in Analytics counts each active staff member against every calendar day in the selected period.</p></section>
+</main></body></html>

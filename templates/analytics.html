@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analytics · {{ shop }}</title><link rel="stylesheet" href="{{ url_for('static', filename='staff.css') }}"></head>
+<body><main class="wrap">
+<header class="topbar"><h1>🧺 {{ shop }} · Analytics</h1><nav class="nav-links" aria-label="Main navigation">
+<a href="{{ url_for('index') }}">Orders</a><a href="{{ url_for('attendance_page') }}">Attendance</a><a class="active" href="{{ url_for('analytics_page') }}">Analytics</a>
+</nav></header>
+<div class="section-top"><nav class="period-tabs" aria-label="Analytics period">
+<a class="{{ 'active' if period=='daily' }}" href="{{ url_for('analytics_page', period='daily') }}">Daily</a>
+<a class="{{ 'active' if period=='weekly' }}" href="{{ url_for('analytics_page', period='weekly') }}">Weekly</a>
+<a class="{{ 'active' if period=='monthly' }}" href="{{ url_for('analytics_page', period='monthly') }}">Monthly</a>
+</nav><span class="period-note">{{ label }} · {{ start }} to {{ end }}</span></div>
+<section class="stats" aria-label="Period summary">
+<div class="stat"><small>Cash collected</small><strong>{{ currency }}{{ '%.2f'|format(collected) }}</strong></div>
+<div class="stat"><small>Outstanding · all time</small><strong>{{ currency }}{{ '%.2f'|format(outstanding) }}</strong></div>
+<div class="stat"><small>Orders received</small><strong>{{ order_count }}</strong></div>
+<div class="stat"><small>Attendance rate</small><strong>{{ attendance_rate }}</strong></div>
+</section>
+<section class="split">
+<article class="card"><h2>Cashflow · Paid orders</h2><div class="chart" role="img" aria-label="Daily collected amount chart">
+{% for day in daily_totals %}<div class="chart-column"><span class="value">{% if day.total %}{{ '%.0f'|format(day.total) }}{% endif %}</span><div class="bar-track"><div class="bar" style="height:{{ day.height }}%"></div></div><small>{{ day.label }}</small></div>{% endfor %}
+</div><div class="table-scroll"><table><thead><tr><th>Payment method</th><th class="num">Collected</th></tr></thead><tbody>
+{% for method in methods %}<tr><td>{{ method.method }}</td><td class="num">{{ currency }}{{ '%.2f'|format(method.total) }}</td></tr>{% else %}<tr><td colspan="2" class="empty">No payments recorded in this period.</td></tr>{% endfor %}
+</tbody></table></div></article>
+<article class="card"><h2>Staff performance · Orders received in period</h2><div class="table-scroll"><table><thead><tr><th>Staff</th><th class="num">Orders</th><th class="num">Order value</th><th class="num">Paid</th></tr></thead><tbody>
+{% for person in performance %}<tr><td>{{ person.name }}</td><td class="num">{{ person.orders }}</td><td class="num">{{ currency }}{{ '%.2f'|format(person.value) }}</td><td class="num">{{ currency }}{{ '%.2f'|format(person.collected) }}</td></tr>{% else %}<tr><td colspan="4" class="empty">No attributed orders in this period.</td></tr>{% endfor %}
+</tbody></table></div>{% if unassigned %}<p class="note">{{ unassigned }} order(s) have no staff member selected.</p>{% endif %}</article>
+</section>
+<section class="card"><h2>Attendance · {{ label }}</h2><div class="table-scroll"><table><thead><tr><th>Staff</th><th class="num">Days present</th><th class="num">Late arrivals</th><th class="num">Hours on shift</th><th class="num">Away time</th><th class="num">Net hours</th></tr></thead><tbody>
+{% for person in attendance %}<tr><td>{{ person.name }}</td><td class="num">{{ person.days }}</td><td class="num {{ 'late' if person.late else '' }}">{{ person.late }}</td><td class="num">{{ person.worked }}</td><td class="num">{{ person.away }}</td><td class="num"><strong>{{ person.net }}</strong></td></tr>{% else %}<tr><td colspan="6" class="empty">No staff added yet.</td></tr>{% endfor %}
+</tbody></table></div><p class="note">Attendance rate is clocked-in staff-days divided by active staff multiplied by calendar days in the period.</p></section>
+</main></body></html>

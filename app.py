@@ -7,6 +7,7 @@ from functools import wraps
 from dotenv import load_dotenv
 from flask import Flask, Response, redirect, render_template_string, request, url_for
 from twilio.rest import Client
+from staff_analytics import register_staff_pages
 
 mimetypes.add_type("image/webp", ".webp")
 
@@ -108,7 +109,8 @@ def init_db():
                 payment_method TEXT NOT NULL DEFAULT 'Cash',
                 payment_reference TEXT,
                 payment_moment TEXT,
-                paid_at TEXT
+                paid_at TEXT,
+                handled_by TEXT
             )"""
         )
         # add the amount column to databases created before this update
@@ -137,6 +139,8 @@ def init_db():
             conn.execute("ALTER TABLE orders ADD COLUMN payment_moment TEXT")
         if "paid_at" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN paid_at TEXT")
+        if "handled_by" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN handled_by TEXT")
         conn.execute(
             "UPDATE orders SET date_received = date('now', 'localtime') "
             "WHERE date_received IS NULL OR TRIM(date_received) = '' "
@@ -202,6 +206,7 @@ PAGE = """
   *{box-sizing:border-box} body{max-width:1250px;margin:0 auto;padding:28px 20px 48px}
   h1{font-size:28px;margin:0 0 22px} h2{font-size:19px;margin:0 0 18px} h3{font-size:16px;margin:0 0 14px}
   .brand-header{display:flex;align-items:center;gap:18px;margin-bottom:22px}.brand-header h1{margin:0}
+  .nav-links{display:flex;gap:8px;margin-left:auto}.nav-links a{padding:8px 12px;border:1px solid #b7d9d4;border-radius:999px;background:#fff;color:#17655f;text-decoration:none;font-size:13px;font-weight:650}
   .brand-logo-wrap{display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.97);border-radius:8px;padding:4px 7px}
   .brand-logo{display:block;width:95px;height:52px;object-fit:contain}
   .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:24px}
@@ -263,7 +268,7 @@ PAGE = """
   @media(max-width:760px){body{padding:18px 12px 32px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:static}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:minmax(0,1fr) 68px 90px 84px 34px;gap:5px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px}h1{font-size:24px}.brand-logo{width:85px;height:47px}}
   @media(max-width:430px){.item-row{grid-template-columns:minmax(0,1fr) 60px 78px 31px}.item-row .line-total{grid-column:1/4;text-align:right}.item-row .icon-button{grid-column:4;grid-row:1/3}}
 </style></head><body>
-<header class="brand-header"><span class="brand-logo-wrap"><img class="brand-logo" src="{{ url_for('static', filename='mums-love-laundry-logo.png') }}" alt="Mum's Love Laundry logo"></span><h1>Orders</h1></header>
+<header class="brand-header"><span class="brand-logo-wrap"><img class="brand-logo" src="{{ url_for('static', filename='mums-love-laundry-logo.png') }}" alt="Mum's Love Laundry logo"></span><h1>Orders</h1><nav class="nav-links" aria-label="Staff pages"><a href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a></nav></header>
 <section class="stats" aria-label="Today's overview">
   <div class="stat"><div class="stat-label">Orders today</div><div class="stat-value">{{ today_count }}</div></div>
   <div class="stat"><div class="stat-label">Ready for pickup</div><div class="stat-value">{{ ready_count }}</div></div>
@@ -282,6 +287,7 @@ PAGE = """
       <fieldset class="form-section"><legend>Customer</legend><div class="field-grid">
         <label>Customer name<input id="customer-name" name="name" placeholder="Enter customer name" required><span class="field-error" id="name-error">Enter the customer's name.</span></label>
         <label>Phone number<input id="customer-phone" name="phone" type="tel" inputmode="tel" placeholder="0201234567 or +233201234567" required><span class="field-error" id="phone-error">Enter exactly 10 digits, or use +233 and 9 digits.</span></label>
+        <label>Handled by<select name="handled_by"><option value="">Select staff (optional)</option>{% for member in staff_members %}<option value="{{ member.id }}">{{ member.name }}</option>{% endfor %}</select></label>
       </div></fieldset>
       <label class="consent"><input type="checkbox" name="whatsapp_consent" value="1">Customer agrees to receive order updates by WhatsApp/SMS</label>
       <fieldset class="form-section"><legend>Items</legend>
@@ -775,6 +781,7 @@ def price():
 def index():
     today = date.today().isoformat()
     with db() as conn:
+        staff_members = conn.execute("SELECT id, name FROM staff WHERE active=1 ORDER BY name COLLATE NOCASE").fetchall()
         orders = conn.execute(
             "SELECT * FROM orders "
             "ORDER BY CASE WHEN status = 'Ready for pickup' THEN 0 ELSE 1 END, id DESC"
@@ -798,7 +805,7 @@ def index():
     return render_template_string(
         PAGE, orders=orders, statuses=STATUSES, payment_methods=PAYMENT_METHODS,
         shop=SHOP, currency=CURRENCY,
-        catalog=CATALOG, today=today, today_count=today_count,
+        catalog=CATALOG, today=today, today_count=today_count, staff_members=staff_members,
         ready_count=ready_count, due_today_count=due_today_count,
         expected_amount=expected_amount, collected_today=collected_today,
         collected_by_method=collected_by_method,
@@ -852,10 +859,15 @@ def add():
         return str(error), 400
 
     with db() as conn:
+        handled_by = request.form.get("handled_by", "").strip() or None
+        if handled_by:
+            member = conn.execute("SELECT id FROM staff WHERE id=? AND active=1", (handled_by,)).fetchone()
+            if member is None:
+                return "Choose an active staff member.", 400
         cur = conn.execute(
             "INSERT INTO orders (name, phone, item, quantity, amount, date_received, pickup_date, "
-            "whatsapp_consent, notes, payment_method, payment_moment, payment_reference) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "whatsapp_consent, notes, payment_method, payment_moment, payment_reference, handled_by) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_name,
                 clean_phone(raw_phone),
@@ -869,6 +881,7 @@ def add():
                 payment_method,
                 request.form.get("payment_moment", "Pickup") if request.form.get("payment_moment", "Pickup") in PAYMENT_MOMENTS else "Pickup",
                 request.form.get("payment_reference", "").strip()[:120] or None,
+                handled_by,
             ),
         )
         order = conn.execute("SELECT * FROM orders WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1001,6 +1014,9 @@ sms.addEventListener('click',()=>{
 });
 </script></body></html>
 """, order=order, shop=SHOP, currency=CURRENCY, receipt_text=receipt_text)
+
+
+register_staff_pages(app, requires_login, DB, SHOP, CURRENCY)
 
 
 if __name__ == "__main__":
