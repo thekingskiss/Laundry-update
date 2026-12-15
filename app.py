@@ -1,7 +1,7 @@
 import os
 import sqlite3
 import mimetypes
-from datetime import date
+from datetime import date, datetime
 from functools import wraps
 
 from dotenv import load_dotenv
@@ -17,7 +17,8 @@ DB = "laundry.db"
 SHOP = os.getenv("SHOP_NAME", "Mum's Love Laundry")
 
 STATUSES = ["Received", "Washing", "Washed", "Ironing", "Ready for pickup", "Completed"]
-PAYMENT_METHODS = ["Cash", "MoMo"]
+PAYMENT_METHODS = ["Cash", "MoMo", "Bank transfer", "Card"]
+PAYMENT_MOMENTS = ["Drop-off", "Pickup"]
 
 # Prices transcribed from the supplied Mum's Love Laundry price list (GH₵).
 # Items with a range let staff choose the exact unit price for that order.
@@ -104,7 +105,10 @@ def init_db():
                 whatsapp_consent INTEGER NOT NULL DEFAULT 0,
                 paid INTEGER NOT NULL DEFAULT 0,
                 notes TEXT NOT NULL DEFAULT '',
-                payment_method TEXT NOT NULL DEFAULT 'Cash'
+                payment_method TEXT NOT NULL DEFAULT 'Cash',
+                payment_reference TEXT,
+                payment_moment TEXT,
+                paid_at TEXT
             )"""
         )
         # add the amount column to databases created before this update
@@ -127,6 +131,12 @@ def init_db():
             conn.execute("ALTER TABLE orders ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
         if "payment_method" not in cols:
             conn.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'Cash'")
+        if "payment_reference" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN payment_reference TEXT")
+        if "payment_moment" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN payment_moment TEXT")
+        if "paid_at" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN paid_at TEXT")
         conn.execute(
             "UPDATE orders SET date_received = date('now', 'localtime') "
             "WHERE date_received IS NULL OR TRIM(date_received) = '' "
@@ -194,7 +204,7 @@ PAGE = """
   .brand-header{display:flex;align-items:center;gap:18px;margin-bottom:22px}.brand-header h1{margin:0}
   .brand-logo-wrap{display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.97);border-radius:8px;padding:4px 7px}
   .brand-logo{display:block;width:95px;height:52px;object-fit:contain}
-  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:24px}
+  .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:24px}
   .stat,.card{background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px #203b3510;color:#172b35}
   .stat{padding:16px 18px}.stat-label{font-size:13px;color:#637570}.stat-value{font-size:25px;font-weight:750;margin-top:5px;color:#173c3a}
   .card{padding:22px;margin-bottom:26px}.order-layout{display:grid;grid-template-columns:minmax(0,1fr) 255px;gap:22px}
@@ -225,6 +235,19 @@ PAGE = """
   .status-ready{background:#dcfce7;color:#15803d}.status-completed{background:#e2e8f0;color:#334155}
   .overdue{display:inline-block;background:#ffe4e1;color:#a52c24;border-radius:999px;padding:3px 7px;font-size:11px;font-weight:750;margin-left:5px}
   .tag{font-size:12px;color:#667772}.section-title{display:flex;align-items:center;gap:8px}
+  select{appearance:none;border:1.5px solid #b7d9d4;border-radius:10px;padding:8px 32px 8px 12px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%230b6b63' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 12px center;color:#24413d}
+  select:focus{outline:3px solid #9bd6cf;border-color:#0b7f74}
+  .pay-methods{display:flex;gap:8px;flex-wrap:wrap}.pay-methods input{position:absolute;opacity:0;width:1px;height:1px}
+  .pay-methods label{padding:9px 13px;border:1.5px solid #b7d9d4;border-radius:10px;background:#fff;color:#0b6b63;font-weight:650;cursor:pointer}
+  .pay-methods input:checked+label{background:#0b7f74;border-color:#0b7f74;color:#fff}.pay-methods input:focus-visible+label{outline:3px solid #9bd6cf}
+  .pay-cell{display:flex;flex-direction:column;gap:5px;align-items:flex-start;min-width:118px}.pay-sub{font-size:11px;color:#6b7c7a}
+  .payment-button,.undo-payment{border:0;border-radius:7px;padding:6px 9px;font-size:11px;font-weight:700;cursor:pointer}
+  .payment-button{background:#e5f3f1;color:#08776f}.undo-payment{background:#f1f3f2;color:#586763}
+  .payment-reference-field[hidden],.dialog-reference-field[hidden]{display:none}
+  .no-consent{display:inline-block;color:#667772;background:#edf1f0;padding:4px 7px;border-radius:999px;font-size:11px}
+  dialog{border:0;border-radius:14px;padding:24px;max-width:440px;width:calc(100% - 32px);box-shadow:0 18px 60px #102a2855;color:#24413d}
+  dialog::backdrop{background:#102a2877}.dialog-actions{display:flex;gap:9px;margin-top:18px}.dialog-actions button{flex:1;padding:11px;border:0;border-radius:8px;font-weight:700;cursor:pointer}
+  .dialog-cancel{background:#edf2f1;color:#40534e}.dialog-confirm{background:var(--teal);color:white}.pay-dialog label{display:block;margin:12px 0 6px;font-size:13px;font-weight:650}
   h1,.orders-heading{color:#fff}.consent{display:flex;align-items:center;gap:9px;margin-top:10px;font-weight:500}
   .consent input{width:18px;height:18px;accent-color:var(--teal)}.notes{min-height:72px;resize:vertical}
   .table-card{padding:18px}.table-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:13px}
@@ -246,6 +269,7 @@ PAGE = """
   <div class="stat"><div class="stat-label">Ready for pickup</div><div class="stat-value">{{ ready_count }}</div></div>
   <div class="stat"><div class="stat-label">Due for pickup today</div><div class="stat-value">{{ due_today_count }}</div></div>
   <div class="stat"><div class="stat-label">Expected amount to collect</div><div class="stat-value">{{ currency }}{{ '%.2f'|format(expected_amount) }}</div></div>
+  <div class="stat"><div class="stat-label">Collected today</div><div class="stat-value">{{ currency }}{{ '%.2f'|format(collected_today) }}</div><div class="stat-label">{{ collected_by_method|join(' · ') }}</div></div>
 </section>
 <section class="card">
 <h2>New order</h2>
@@ -273,12 +297,16 @@ PAGE = """
         </div>
         <button type="button" class="outline-button" id="add-item">+ Add another item</button>
       </fieldset>
-      <fieldset class="form-section"><legend>Dates &amp; notes</legend>
-        <label style="max-width:320px">Payment mode
-          <select name="payment_method" required>
-            {% for method in payment_methods %}<option value="{{ method }}">{{ method }}</option>{% endfor %}
-          </select>
+      <fieldset class="form-section"><legend>Payment</legend>
+        <div class="pay-methods" role="radiogroup" aria-label="Payment method">
+          {% for method in payment_methods %}<input id="new-pm-{{ loop.index }}" type="radio" name="payment_method" value="{{ method }}" {{ 'checked' if loop.first }}><label for="new-pm-{{ loop.index }}">{% if method == 'Cash' %}💵{% elif method == 'MoMo' %}📱{% elif method == 'Bank transfer' %}🏦{% else %}💳{% endif %} {{ method }}</label>{% endfor %}
+        </div>
+        <label style="max-width:320px;margin-top:12px">Paid at
+          <select name="payment_moment"><option>Drop-off</option><option>Pickup</option></select>
         </label>
+        <label class="payment-reference-field" hidden style="max-width:360px">Reference / transaction ID<input name="payment_reference" placeholder="Optional transaction reference"></label>
+      </fieldset>
+      <fieldset class="form-section"><legend>Dates &amp; notes</legend>
         <label style="max-width:360px">Date received<div class="date-input-row"><input id="date-received" name="date_received" type="date" value="{{ today }}" required><button type="button" class="outline-button" id="received-date-today">Today</button></div>
           <span class="pickup-help">Defaults to today. Choose another date to backdate an order.</span>
           <span class="field-error" id="date-received-error">Choose a date received.</span>
@@ -311,6 +339,7 @@ PAGE = """
     <button type="button" class="filter-tab" data-status="Ready for pickup">Ready</button>
     <button type="button" class="filter-tab" data-status="Completed">Completed</button>
   </nav>
+  <nav class="filter-tabs" aria-label="Filter orders by payment"><button type="button" class="filter-tab payment-filter active" data-payment="All">All payments</button><button type="button" class="filter-tab payment-filter" data-payment="Unpaid">Unpaid</button><button type="button" class="filter-tab payment-filter" data-payment="Paid">Paid</button></nav>
 </div>
 <div class="table-wrap">
 <table>
@@ -318,26 +347,22 @@ PAGE = """
 <tbody>
 {% if not orders %}<tr><td colspan="12" class="empty-state"><div class="empty-icon">🧺</div>No orders yet. Add your first one above.</td></tr>{% endif %}
 {% for o in orders %}
-<tr class="order-row" data-status="{{ o.status }}" data-search="{{ (o.id|string ~ ' ' ~ o.name ~ ' ' ~ o.phone)|lower }}">
+<tr class="order-row" data-status="{{ o.status }}" data-paid="{{ 'Paid' if o.paid else 'Unpaid' }}" data-search="{{ (o.id|string ~ ' ' ~ o.name ~ ' ' ~ o.phone)|lower }}">
   <td>{{ o.id }}</td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
   <td>
     <form class="status-form" method="post" action="{{ url_for('set_status', order_id=o.id) }}">
-      <select class="status-select status-{{ status_classes[o.status] }}" name="status" onchange="this.form.submit()">
+      <select class="status-select status-{{ status_classes[o.status] }}" name="status" data-order-id="{{ o.id }}" data-order-paid="{{ o.paid }}" data-order-amount="{{ '%.2f'|format(o.amount) }}">
         {% for s in statuses %}<option {{ 'selected' if s == o.status }}>{{ s }}</option>{% endfor %}
       </select>
     </form>
   </td>
-  <td>
-    <form class="status-form" method="post" action="{{ url_for('set_paid', order_id=o.id) }}">
-      <label class="paid-pill"><input type="checkbox" name="paid" value="1" {{ 'checked' if o.paid }} onchange="this.form.submit()"><span class="{{ 'paid' if o.paid else 'unpaid' }}">{{ 'Paid' if o.paid else 'Unpaid' }}</span></label>
-    </form>
-    <form class="status-form" method="post" action="{{ url_for('set_payment_method', order_id=o.id) }}">
-      <select aria-label="Payment method for order {{ o.id }}" name="payment_method" onchange="this.form.submit()">
-        {% for method in payment_methods %}<option value="{{ method }}" {{ 'selected' if method == o.payment_method }}>{{ method }}</option>{% endfor %}
-      </select>
-    </form>
-  </td>
-  <td class="tag">{{ o.last_message }}</td>
+  <td><div class="pay-cell">
+    {% if o.paid %}<span class="paid">✓ Paid</span><span class="pay-sub">{{ o.payment_method }}{% if o.payment_moment %} · {{ o.payment_moment }}{% endif %}{% if o.paid_at %} · {{ o.paid_at[:10] }}{% endif %}</span>
+    {% if o.payment_reference %}<span class="pay-sub">Ref: {{ o.payment_reference }}</span>{% endif %}
+    <form method="post" action="{{ url_for('undo_payment', order_id=o.id) }}" onsubmit="return confirm('Undo this payment record?')"><button class="undo-payment" type="submit">Undo payment</button></form>
+    {% else %}<span class="unpaid">● Unpaid</span><span class="pay-sub">Due at pickup</span><button class="payment-button" type="button" data-record-payment data-order-id="{{ o.id }}" data-order-amount="{{ '%.2f'|format(o.amount) }}" data-method="{{ o.payment_method }}" data-moment="{{ o.payment_moment or 'Pickup' }}" data-reference="{{ o.payment_reference or '' }}">Record payment</button>{% endif %}
+  </div></td>
+  <td class="tag">{% if o.last_message and o.last_message.startswith('Not sent:') %}<span class="no-consent" title="{{ o.last_message }}">No consent</span>{% else %}{{ o.last_message }}{% endif %}</td>
   <td><a class="print-link" href="{{ url_for('receipt', order_id=o.id) }}" target="_blank">Print receipt</a></td>
 </tr>
 {% endfor %}
@@ -346,6 +371,7 @@ PAGE = """
 </table>
 </div>
 </section>
+<dialog id="payment-dialog"><form id="payment-dialog-form" class="pay-dialog" method="dialog"><h2 id="payment-dialog-title">Record payment</h2><p id="payment-dialog-warning" hidden></p><input type="hidden" name="order_id"><input type="hidden" name="complete_order" value="0"><label>Amount received</label><input name="amount" type="number" min="0" step="0.01" readonly><label>Payment method</label><div class="pay-methods">{% for method in payment_methods %}<input id="dlg-pm-{{ loop.index }}" type="radio" name="payment_method" value="{{ method }}" {{ 'checked' if loop.first }}><label for="dlg-pm-{{ loop.index }}">{% if method == 'Cash' %}💵{% elif method == 'MoMo' %}📱{% elif method == 'Bank transfer' %}🏦{% else %}💳{% endif %} {{ method }}</label>{% endfor %}</div><label>Paid at</label><div class="pay-methods"><input id="moment-drop" type="radio" name="payment_moment" value="Drop-off" checked><label for="moment-drop">Drop-off</label><input id="moment-pickup" type="radio" name="payment_moment" value="Pickup"><label for="moment-pickup">Pickup</label></div><label class="dialog-reference-field" hidden>Reference / transaction ID<input name="payment_reference" placeholder="Optional transaction reference"></label><div class="dialog-actions"><button class="dialog-cancel" value="cancel">Cancel</button><button class="dialog-confirm" id="payment-confirm" value="confirm">Confirm payment</button></div></form></dialog>
 <script>
 const catalog = {{ catalog|tojson }};
 const rows = document.getElementById('item-rows');
@@ -471,6 +497,62 @@ async function requestPrice() {
 document.getElementById('customer-phone').addEventListener('input', calculateTotal);
 document.getElementById('customer-name').addEventListener('input', calculateTotal);
 
+function updateReferenceVisibility(container, selector) {
+  const selected = container.querySelector('input[name="payment_method"]:checked')?.value;
+  const field = container.querySelector(selector);
+  if (field) field.hidden = !['MoMo', 'Bank transfer'].includes(selected);
+}
+const newPaymentSection = document.querySelector('#new-order-form .form-section:nth-of-type(3)');
+document.querySelectorAll('#new-order-form input[name="payment_method"]').forEach(input => input.addEventListener('change', () => updateReferenceVisibility(newPaymentSection, '.payment-reference-field')));
+updateReferenceVisibility(newPaymentSection, '.payment-reference-field');
+
+const paymentDialog = document.getElementById('payment-dialog');
+const paymentDialogForm = document.getElementById('payment-dialog-form');
+document.querySelectorAll('[data-record-payment]').forEach(button => button.addEventListener('click', () => {
+  paymentDialogForm.elements.order_id.value = button.dataset.orderId;
+  paymentDialogForm.elements.amount.value = button.dataset.orderAmount;
+  paymentDialogForm.elements.complete_order.value = '0';
+  paymentDialogForm.querySelector(`input[name="payment_method"][value="${CSS.escape(button.dataset.method)}"]`).checked = true;
+  document.getElementById('payment-dialog-title').textContent = 'Record payment';
+  document.getElementById('payment-dialog-warning').hidden = true;
+  paymentDialogForm.querySelector('#payment-confirm').textContent = 'Confirm payment';
+  paymentDialogForm.querySelector(`input[name="payment_moment"][value="${CSS.escape(button.dataset.moment)}"]`).checked = true;
+  paymentDialogForm.elements.payment_reference.value = button.dataset.reference;
+  updateReferenceVisibility(paymentDialogForm, '.dialog-reference-field');
+  paymentDialog.showModal();
+}));
+paymentDialogForm.querySelectorAll('input[name="payment_method"]').forEach(input => input.addEventListener('change', () => updateReferenceVisibility(paymentDialogForm, '.dialog-reference-field')));
+paymentDialogForm.addEventListener('close', async () => {
+  if (paymentDialog.returnValue !== 'confirm') return;
+  const id = paymentDialogForm.elements.order_id.value;
+  const body = new URLSearchParams(new FormData(paymentDialogForm));
+  const response = await fetch(`/payment/${id}`, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body});
+  if (response.ok) location.reload(); else alert(await response.text());
+});
+document.querySelectorAll('.status-select').forEach(select => select.addEventListener('change', () => {
+  if (select.value === 'Completed' && select.dataset.orderPaid !== '1') {
+    paymentDialogForm.elements.order_id.value = select.dataset.orderId;
+    paymentDialogForm.elements.amount.value = select.dataset.orderAmount;
+    paymentDialogForm.elements.complete_order.value = '1';
+    const orderRow = select.closest('tr');
+    const paymentButton = orderRow.querySelector('[data-record-payment]');
+    if (paymentButton) {
+      paymentDialogForm.querySelector(`input[name="payment_method"][value="${CSS.escape(paymentButton.dataset.method)}"]`).checked = true;
+      paymentDialogForm.querySelector(`input[name="payment_moment"][value="${CSS.escape(paymentButton.dataset.moment)}"]`).checked = true;
+      paymentDialogForm.elements.payment_reference.value = paymentButton.dataset.reference;
+    }
+    document.getElementById('payment-dialog-title').textContent = 'Unpaid order';
+    const warning = document.getElementById('payment-dialog-warning');
+    warning.textContent = `This order is unpaid (${currency}${Number(select.dataset.orderAmount).toFixed(2)}). Record payment and complete?`;
+    warning.hidden = false;
+    paymentDialogForm.querySelector('#payment-confirm').textContent = 'Record payment & complete';
+    paymentDialog.showModal();
+    select.value = select.closest('form').querySelector('option[selected]')?.value || 'Received';
+    return;
+  }
+  select.form.submit();
+}));
+
 document.getElementById('add-item').addEventListener('click', addItemRow);
 document.querySelectorAll('.quick-picks [data-item]').forEach(button => {
   button.addEventListener('click', () => {
@@ -535,17 +617,23 @@ function priceCellError(row) { return row.children[2].querySelector('.field-erro
 
 document.getElementById('order-search').addEventListener('input', filterOrders);
 let activeStatus = 'All';
-document.querySelectorAll('.filter-tab').forEach(tab => tab.addEventListener('click', () => {
-  document.querySelector('.filter-tab.active').classList.remove('active');
+let activePayment = 'All';
+document.querySelectorAll('[aria-label="Filter orders by status"] .filter-tab').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelector('[aria-label="Filter orders by status"] .filter-tab.active')?.classList.remove('active');
   tab.classList.add('active');
   activeStatus = tab.dataset.status;
   filterOrders();
+}));
+document.querySelectorAll('.payment-filter').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelectorAll('.payment-filter').forEach(button => button.classList.remove('active'));
+  tab.classList.add('active'); activePayment = tab.dataset.payment; filterOrders();
 }));
 function filterOrders() {
   const query = document.getElementById('order-search').value.trim().toLowerCase();
   let visible = 0;
   document.querySelectorAll('.order-row').forEach(row => {
     const matches = (activeStatus === 'All' || row.dataset.status === activeStatus)
+      && (activePayment === 'All' || row.dataset.paid === activePayment)
       && row.dataset.search.includes(query);
     row.hidden = !matches;
     if (matches) visible++;
@@ -700,12 +788,20 @@ def index():
     expected_amount = sum(
         order["amount"] for order in orders if not order["paid"]
     )
+    collected_orders = [order for order in orders if order["paid"] and order["paid_at"] and order["paid_at"][:10] == today]
+    collected_today = sum(order["amount"] for order in collected_orders)
+    collected_by_method = [
+        f"{method} {CURRENCY}{sum(order['amount'] for order in collected_orders if order['payment_method'] == method):.2f}"
+        for method in PAYMENT_METHODS
+        if any(order["payment_method"] == method for order in collected_orders)
+    ] or ["No payments recorded today"]
     return render_template_string(
         PAGE, orders=orders, statuses=STATUSES, payment_methods=PAYMENT_METHODS,
         shop=SHOP, currency=CURRENCY,
         catalog=CATALOG, today=today, today_count=today_count,
         ready_count=ready_count, due_today_count=due_today_count,
-        expected_amount=expected_amount,
+        expected_amount=expected_amount, collected_today=collected_today,
+        collected_by_method=collected_by_method,
         status_classes={"Received": "received", "Washing": "washing",
                         "Washed": "washed", "Ironing": "ironing",
                         "Ready for pickup": "ready", "Completed": "completed"},
@@ -727,7 +823,7 @@ def add():
     if not phone_valid:
         return "Enter exactly 10 digits, or use +233 and 9 digits.", 400
     if payment_method not in PAYMENT_METHODS:
-        return "Choose Cash or MoMo as the payment method.", 400
+        return "Choose a valid payment method.", 400
     received_value = request.form.get("date_received", "").strip()
     if not received_value:
         received_date = date.today().isoformat()
@@ -758,7 +854,8 @@ def add():
     with db() as conn:
         cur = conn.execute(
             "INSERT INTO orders (name, phone, item, quantity, amount, date_received, pickup_date, "
-            "whatsapp_consent, notes, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "whatsapp_consent, notes, payment_method, payment_moment, payment_reference) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 customer_name,
                 clean_phone(raw_phone),
@@ -770,6 +867,8 @@ def add():
                 1 if request.form.get("whatsapp_consent") == "1" else 0,
                 request.form.get("notes", "").strip(),
                 payment_method,
+                request.form.get("payment_moment", "Pickup") if request.form.get("payment_moment", "Pickup") in PAYMENT_MOMENTS else "Pickup",
+                request.form.get("payment_reference", "").strip()[:120] or None,
             ),
         )
         order = conn.execute("SELECT * FROM orders WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -785,6 +884,11 @@ def set_status(order_id):
     if status not in STATUSES:
         return "Unknown order status.", 400
     with db() as conn:
+        order = conn.execute("SELECT paid FROM orders WHERE id=?", (order_id,)).fetchone()
+        if order is None:
+            return "Order not found.", 404
+        if status == "Completed" and not order["paid"]:
+            return "Record payment before completing this order.", 409
         conn.execute("UPDATE orders SET status=? WHERE id=?", (status, order_id))
         order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
         result = send_update(order)
@@ -792,26 +896,50 @@ def set_status(order_id):
     return redirect(url_for("index"))
 
 
-@app.route("/paid/<int:order_id>", methods=["POST"])
+@app.route("/payment/<int:order_id>", methods=["POST"])
 @requires_login
-def set_paid(order_id):
-    paid = 1 if request.form.get("paid") == "1" else 0
+def record_payment(order_id):
+    payment_method = request.form.get("payment_method", "")
+    payment_moment = request.form.get("payment_moment", "")
+    if payment_method not in PAYMENT_METHODS or payment_moment not in PAYMENT_MOMENTS:
+        return "Choose a valid payment method and payment moment.", 400
+    reference = request.form.get("payment_reference", "").strip()[:120]
+    complete_order = request.form.get("complete_order") == "1"
     with db() as conn:
-        conn.execute("UPDATE orders SET paid=? WHERE id=?", (paid, order_id))
-    return redirect(url_for("index"))
-
-
-@app.route("/payment-method/<int:order_id>", methods=["POST"])
-@requires_login
-def set_payment_method(order_id):
-    payment_method = request.form.get("payment_method")
-    if payment_method not in PAYMENT_METHODS:
-        return "Choose Cash or MoMo as the payment method.", 400
-    with db() as conn:
+        order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+        if order is None:
+            return "Order not found.", 404
+        if order["paid"]:
+            return "This order is already paid.", 409
+        paid_at = datetime.now().isoformat(timespec="seconds")
+        status = "Completed" if complete_order else order["status"]
         conn.execute(
-            "UPDATE orders SET payment_method=? WHERE id=?",
-            (payment_method, order_id),
+            "UPDATE orders SET paid=1, payment_method=?, payment_moment=?, payment_reference=?, paid_at=?, status=? WHERE id=?",
+            (payment_method, payment_moment, reference or None, paid_at, status, order_id),
         )
+        if complete_order:
+            updated = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+            result = send_update(updated)
+            conn.execute("UPDATE orders SET last_message=? WHERE id=?", (result, order_id))
+    return "Payment recorded.", 200
+
+
+@app.route("/payment/<int:order_id>/undo", methods=["POST"])
+@requires_login
+def undo_payment(order_id):
+    with db() as conn:
+        order = conn.execute("SELECT id, status FROM orders WHERE id=?", (order_id,)).fetchone()
+        if order is None:
+            return "Order not found.", 404
+        conn.execute(
+            "UPDATE orders SET paid=0, payment_moment=NULL, payment_reference=NULL, paid_at=NULL, "
+            "status=CASE WHEN status='Completed' THEN 'Ready for pickup' ELSE status END WHERE id=?",
+            (order_id,),
+        )
+        if order["status"] == "Completed":
+            updated = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+            result = send_update(updated)
+            conn.execute("UPDATE orders SET last_message=? WHERE id=?", (result, order_id))
     return redirect(url_for("index"))
 
 
@@ -829,7 +957,10 @@ def receipt(order_id):
         f"Customer: {order['name']}",
         f"Items: {order['item']}",
         f"Total: {CURRENCY}{order['amount']:,.2f}",
-        f"Payment: {'Paid by' if order['paid'] else 'Method selected'} {order['payment_method']}",
+        f"Payment: {'Paid by' if order['paid'] else 'Unpaid'} {order['payment_method']}",
+        *([f"Paid at: {order['payment_moment']}"] if order['paid'] and order['payment_moment'] else []),
+        *([f"Payment date: {order['paid_at'][:10]}"] if order['paid'] and order['paid_at'] else []),
+        *([f"Reference: {order['payment_reference']}"] if order['paid'] and order['payment_reference'] else []),
         *([f"Expected pickup: {order['pickup_date']}"] if order['pickup_date'] else []),
         *([f"Notes: {order['notes']}"] if order['notes'] else []),
         "Payment is received at drop-off and pickup only.",
@@ -844,7 +975,10 @@ h1{text-align:center;font-size:20px}.rule{border-top:1px dashed #777;margin:14px
 <body><h1>Receipt from {{ shop }}</h1><div class="line"><b>Order #{{ order.id }}</b><span>{{ order.date_received }}</span></div>
 <div>{{ order.name }} · {{ order.phone }}</div><div class="rule"></div>
 <div>{{ order.item }}</div><div class="line"><b>Total</b><b>{{ currency }}{{ '%.2f'|format(order.amount) }}</b></div>
-<div class="line"><span>Payment</span><span>{{ ('Paid by ' ~ order.payment_method) if order.paid else ('Unpaid - ' ~ order.payment_method ~ ' selected') }}</span></div>
+<div class="line"><span>Payment</span><span>{{ ('Paid by ' ~ order.payment_method) if order.paid else 'Unpaid' }}</span></div>
+{% if order.paid and order.payment_moment %}<div class="line"><span>Paid at</span><span>{{ order.payment_moment }}</span></div>{% endif %}
+{% if order.paid and order.paid_at %}<div class="line"><span>Payment date</span><span>{{ order.paid_at[:10] }}</span></div>{% endif %}
+{% if order.paid and order.payment_reference %}<div class="line"><span>Reference</span><span>{{ order.payment_reference }}</span></div>{% endif %}
 {% if order.pickup_date %}<div class="line"><span>Expected pickup</span><span>{{ order.pickup_date }}</span></div>{% endif %}
 {% if order.notes %}<p class="notes">Notes: {{ order.notes }}</p>{% endif %}
 <div class="rule"></div><p>Payment is received at drop-off and pickup only.</p>
