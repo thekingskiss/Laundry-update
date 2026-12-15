@@ -30,6 +30,7 @@ CATALOG = {
     "Underwear": (3, 3), "Knicker (Women)": (3, 3), "Blouse": (5, 5),
     "Casual Tops": (5, 5), "Scarf": (3, 3), "Tunic": (20, 20),
     "Office Trouser": (10, 10), "Casual Trousers (Ladies)": (5, 5),
+    "Casual Dress (Short)": (5, 5), "Casual Dress (Long)": (10, 10),
     "Leggings": (5, 5), "African Print (Top & Skirt)": (15, 15),
     "Pajamas": (10, 10), "Nighties": (10, 10),
     "Bedsheet with Pillowcase": (20, 20), "Bedsheet without Pillowcase": (20, 20),
