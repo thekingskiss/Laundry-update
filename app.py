@@ -33,7 +33,7 @@ CATALOG = {
     "Bedsheet with Pillowcase": (20, 20), "Bedsheet without Pillowcase": (20, 20),
     "Bedsheet (King)": (30, 30), "Bedsheet (Queen)": (25, 25),
     "Bedsheet (Double)": (20, 20), "Bedsheet (Single)": (15, 15),
-    "Pillow Case": (5, 5), "Duvet Cover (Double)": (40, 40),
+    "Pillow Case": (5, 5), "Duvet Single": (25, 25), "Duvet Cover (Double)": (40, 40),
     "Duvet Cover (Queen)": (50, 50), "Duvet Cover (King)": (60, 60),
     "Blanket (Student)": (15, 15), "Blanket (Double)": (20, 20),
     "Blanket (Queen)": (25, 25), "Blanket (King)": (30, 30),
