@@ -1,0 +1,607 @@
+import os
+import re
+import sqlite3
+import mimetypes
+from datetime import date
+from functools import wraps
+
+from dotenv import load_dotenv
+from flask import Flask, Response, redirect, render_template_string, request, url_for
+from twilio.rest import Client
+
+mimetypes.add_type("image/webp", ".webp")
+
+load_dotenv()
+
+app = Flask(__name__)
+DB = "laundry.db"
+SHOP = os.getenv("SHOP_NAME", "Our Laundry")
+
+STATUSES = ["Received", "Washing", "Ready for pickup", "Completed"]
+
+# Prices transcribed from the supplied Mum's Love Laundry price list (GH₵).
+# Items with a range let staff choose the exact unit price for that order.
+CATALOG = {
+    "Shirt": (10, 10), "T-shirt": (8, 8), "Polo Shirt": (8, 8),
+    "Jeans": (15, 15), "Trousers": (10, 10), "Shorts": (8, 8),
+    "Jacket": (20, 20), "Hoodie": (15, 15), "Sweater": (15, 15),
+    "Underwear": (3, 3), "Blouse": (5, 5), "Tunic": (20, 20),
+    "Leggings": (5, 5), "African Print (Top & Skirt)": (15, 15),
+    "Pajamas": (10, 10), "Nighties": (10, 10),
+    "Bedsheet with Pillowcase": (25, 25), "Bedsheet without Pillowcase": (20, 20),
+    "Bedsheet (King)": (30, 30), "Bedsheet (Queen)": (25, 25),
+    "Bedsheet (Double)": (20, 20), "Bedsheet (Single)": (15, 15),
+    "Pillow Case": (5, 5), "Duvet Cover (Double)": (40, 40),
+    "Duvet Cover (Queen)": (50, 50), "Duvet Cover (King)": (60, 60),
+    "Blanket (Student)": (15, 15), "Blanket (Double)": (20, 20),
+    "Blanket (Queen)": (25, 25), "Blanket (King)": (30, 30),
+    "Towel XL": (30, 30), "Towel Large": (25, 25),
+    "Towel Medium": (20, 20), "Towel Small": (10, 10), "Table cloth": (10, 10),
+    "Comforter (Student)": (20, 20), "Comforter (Double)": (30, 30),
+    "Comforter (Queen)": (40, 40), "Comforter (King)": (80, 80),
+    "Suit": (30, 30), "Smock sleeveless": (30, 30), "Smock with sleeves": (35, 35),
+    "Kaftan": (20, 20), "Kaftan (Long)": (25, 25), "Jarabier": (15, 15),
+    "Kente Cloth (Men's)": (40, 40), "Uniform": (15, 15), "Dress Lace": (20, 20),
+    "Kaba Lace": (30, 30), "Singlet": (3, 3), "Face Towel": (2, 2),
+    "Curtains (Short)": (10, 10), "Curtains (Long)": (15, 15), "Men cloth": (35, 35),
+    "Office Dress (Female)": (10, 10), "Track Suit": (15, 15),
+    "Wedding Dress Large": (150, 150), "Wedding Dress Small": (100, 120),
+    "Kaftan (3 Pieces)": (50, 50), "Kaftan (2 Piece)": (30, 30),
+    "Sneakers": (20, 20), "Car Seat Covers": (20, 30), "Sofa Covers": (30, 50),
+    "Bathroom Mat": (10, 20),
+}
+
+CURRENCY = os.getenv("CURRENCY", "GH₵")
+
+PAYMENT_NOTE = "Payment is strictly received at drop-off and pickup only."
+
+MESSAGES = {
+    "Received": "Hi {name}, {shop} has received your laundry (order #{id}). Amount to be paid: {amount}.",
+    "Washing": "Hi {name}, your laundry (order #{id}) is now being washed. Amount to be paid: {amount}.",
+    "Ready for pickup": "Hi {name}, good news! Your laundry (order #{id}) is ready for pickup at {shop}. Amount to be paid: {amount}.",
+    "Completed": "Hi {name}, thank you for choosing {shop}! Order #{id} is complete. Amount paid: {amount}.",
+}
+
+twilio = Client(os.getenv("TWILIO_ACCOUNT_SID"), os.getenv("TWILIO_AUTH_TOKEN"))
+
+
+# ---------- database ----------
+def db():
+    conn = sqlite3.connect(DB)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with db() as conn:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                amount REAL NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Received',
+                last_message TEXT DEFAULT '',
+                date_received TEXT NOT NULL DEFAULT CURRENT_DATE,
+                pickup_date TEXT,
+                item TEXT NOT NULL DEFAULT '',
+                quantity INTEGER NOT NULL DEFAULT 1,
+                whatsapp_consent INTEGER NOT NULL DEFAULT 0,
+                paid INTEGER NOT NULL DEFAULT 0,
+                notes TEXT NOT NULL DEFAULT ''
+            )"""
+        )
+        # add the amount column to databases created before this update
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(orders)")]
+        if "amount" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN amount REAL NOT NULL DEFAULT 0")
+        if "date_received" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN date_received TEXT")
+        if "pickup_date" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN pickup_date TEXT")
+        if "item" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN item TEXT NOT NULL DEFAULT ''")
+        if "quantity" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1")
+        if "whatsapp_consent" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN whatsapp_consent INTEGER NOT NULL DEFAULT 0")
+        if "paid" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN paid INTEGER NOT NULL DEFAULT 0")
+        if "notes" not in cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "UPDATE orders SET date_received = date('now', 'localtime') "
+            "WHERE date_received IS NULL OR date_received = ''"
+        )
+
+
+# ---------- login ----------
+def check_auth(u, p):
+    return u == os.getenv("STAFF_USER", "admin") and p == os.getenv("STAFF_PASSWORD", "admin")
+
+
+def requires_login(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        a = request.authorization
+        if not a or not check_auth(a.username, a.password):
+            return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="Staff"'})
+        return f(*args, **kwargs)
+    return wrapper
+
+
+# ---------- messaging ----------
+def send_update(order):
+    """Try WhatsApp first, fall back to SMS. Returns a short result text."""
+    if not order["whatsapp_consent"]:
+        return "Not sent: customer did not opt in"
+    amount = f"{CURRENCY}{order['amount']:,.2f}"
+    body = MESSAGES[order["status"]].format(
+        name=order["name"], id=order["id"], shop=SHOP, amount=amount
+    )
+    body += "\n\n" + PAYMENT_NOTE
+    phone = order["phone"]
+
+    try:
+        twilio.messages.create(
+            body=body,
+            from_="whatsapp:" + os.getenv("TWILIO_WHATSAPP_FROM"),
+            to="whatsapp:" + phone,
+        )
+        return "Sent by WhatsApp"
+    except Exception as e:
+        print("WhatsApp failed:", e)
+
+    try:
+        twilio.messages.create(body=body, from_=os.getenv("TWILIO_SMS_FROM"), to=phone)
+        return "Sent by SMS"
+    except Exception as e:
+        print("SMS failed:", e)
+        return "FAILED to send"
+
+
+# ---------- pages ----------
+PAGE = """
+<!doctype html>
+<html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ shop }} - Orders</title>
+<style>
+  :root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172b35;--teal:#087f78;--line:#dfe8e6}
+  body{background:linear-gradient(rgba(8,70,64,.78),rgba(8,70,64,.78)),url("{{ url_for('static', filename='laundry-bg.webp') }}") center/cover no-repeat fixed;color:#fff}
+  *{box-sizing:border-box} body{max-width:1250px;margin:0 auto;padding:28px 20px 48px}
+  h1{font-size:28px;margin:0 0 22px} h2{font-size:19px;margin:0 0 18px} h3{font-size:16px;margin:0 0 14px}
+  .brand-header{display:flex;align-items:center;gap:18px;margin-bottom:22px}.brand-header h1{margin:0}
+  .brand-logo-wrap{display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.97);border-radius:10px;padding:7px 12px}
+  .brand-logo{display:block;width:190px;object-fit:contain}
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:24px}
+  .stat,.card{background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px #203b3510;color:#172b35}
+  .stat{padding:16px 18px}.stat-label{font-size:13px;color:#637570}.stat-value{font-size:25px;font-weight:750;margin-top:5px;color:#173c3a}
+  .card{padding:22px;margin-bottom:26px}.order-layout{display:grid;grid-template-columns:minmax(0,1fr) 255px;gap:22px}
+  .order-main{display:grid;gap:16px}.form-section{border:0;border-top:1px solid var(--line);padding:15px 0 0;margin:0;min-width:0}
+  .form-section legend{font-weight:700;padding:0 10px 0 0}.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  label{display:grid;gap:6px;font-size:13px;font-weight:650;color:#415651} input,button{font:inherit}
+  input{width:100%;padding:10px 11px;border:1px solid #cbd8d5;border-radius:8px;background:#fff;color:#172b35;font-size:15px}
+  input:focus{outline:2px solid #77c7c0;border-color:var(--teal)}
+  .pickup-help{font-size:12px;font-weight:400;color:#71817d;margin-top:-2px}
+  .item-head,.item-row{display:grid;grid-template-columns:minmax(190px,2fr) 76px 120px 120px 40px;gap:9px;align-items:center}
+  .item-head{font-size:12px;font-weight:700;color:#657772;padding:0 4px 7px}
+  .item-row{margin-bottom:8px}.item-row input{min-width:0}.item-row input[type=number]{text-align:right}
+  .cell-stack{display:grid;gap:4px;min-width:0}.item-row .field-error{font-size:10px}
+  .line-total{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.icon-button{border:0;background:#fff1f0;color:#bd3d36;border-radius:50%;width:34px;height:34px;font-size:20px;cursor:pointer}
+  .quick-picks{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.quick-picks button,.outline-button{border:1px solid #a8c7c2;background:#fff;color:#17655f;border-radius:8px;padding:8px 11px;cursor:pointer;font-size:13px}
+  .quick-picks button:hover,.outline-button:hover{background:#eaf5f3}.order-summary{background:#edf7f5;border:1px solid #d3e9e5;border-radius:12px;padding:18px;align-self:start;position:sticky;top:16px}
+  .summary-label{font-size:13px;color:#536b66}.total{font-size:27px;font-weight:800;color:#0c655f;margin:7px 0 14px;white-space:nowrap}
+  .payment-note{font-size:12px;line-height:1.5;color:#526661;border-top:1px solid #d3e9e5;padding-top:12px}
+  .primary-button{width:100%;margin-top:18px;background:var(--teal);color:white;border:0;border-radius:9px;padding:13px 16px;font-weight:750;font-size:15px;cursor:pointer}
+  .primary-button:hover{background:#066b66}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:white}
+  table{width:100%;border-collapse:collapse}th,td{padding:11px 12px;text-align:left;font-size:13px;border-bottom:1px solid #e8eeec;vertical-align:middle}
+  th{background:#f5f9f8;color:#526661;font-size:12px;position:sticky;top:0;z-index:1}tbody tr:nth-child(even){background:#fafcfb}tbody tr:hover{background:#f0f8f6}
+  .amount{text-align:right;font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums}.status-form{margin:0}
+  .status-select{font-size:12px;font-weight:700;border:0;border-radius:999px;padding:7px 10px;cursor:pointer;max-width:150px}
+  .status-received{background:#fff4ca;color:#765b00}.status-washing{background:#dceeff;color:#14558a}
+  .status-ready{background:#dff5e7;color:#17643a}.status-completed{background:#e8eceb;color:#52615e}
+  .overdue{display:inline-block;background:#ffe4e1;color:#a52c24;border-radius:999px;padding:3px 7px;font-size:11px;font-weight:750;margin-left:5px}
+  .tag{font-size:12px;color:#667772}.section-title{display:flex;align-items:center;gap:8px}
+  h1,.orders-heading{color:#fff}.consent{display:flex;align-items:center;gap:9px;margin-top:10px;font-weight:500}
+  .consent input{width:18px;height:18px;accent-color:var(--teal)}.notes{min-height:72px;resize:vertical}
+  .table-card{padding:18px}.table-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:13px}
+  .search-box{max-width:320px}.filter-tabs{display:flex;flex-wrap:wrap;gap:6px}.filter-tab{border:1px solid #cbd8d5;background:#fff;color:#4e625d;border-radius:999px;padding:7px 11px;cursor:pointer;font-size:12px}
+  .filter-tab.active{background:var(--teal);border-color:var(--teal);color:#fff}.paid-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700}
+  .paid-pill input{width:16px;height:16px;accent-color:#16864b}.unpaid{color:#9a5d00;background:#fff1cf;border-radius:999px;padding:5px 8px;font-size:11px;font-weight:700}
+  .paid{color:#17643a;background:#dff5e7;border-radius:999px;padding:5px 8px;font-size:11px;font-weight:700}
+  .print-link{display:inline-block;background:#edf5f3;color:#17655f;border-radius:7px;padding:7px 9px;text-decoration:none;white-space:nowrap}
+  .empty-state{text-align:center;padding:36px 16px;color:#637570}.empty-icon{font-size:32px;margin-bottom:8px}
+  .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  @media(max-width:760px){body{padding:18px 12px 32px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:static}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:minmax(0,1fr) 68px 90px 84px 34px;gap:5px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px}h1{font-size:24px}}
+  @media(max-width:430px){.item-row{grid-template-columns:minmax(0,1fr) 60px 78px 31px}.item-row .line-total{grid-column:1/4;text-align:right}.item-row .icon-button{grid-column:4;grid-row:1/3}}
+</style></head><body>
+<header class="brand-header"><span class="brand-logo-wrap"><img class="brand-logo" src="{{ url_for('static', filename='mums-love-laundry-logo.png') }}" alt="Mum's Love Laundry logo"></span><h1>Orders</h1></header>
+<section class="stats" aria-label="Today's overview">
+  <div class="stat"><div class="stat-label">Orders today</div><div class="stat-value">{{ today_count }}</div></div>
+  <div class="stat"><div class="stat-label">Ready for pickup</div><div class="stat-value">{{ ready_count }}</div></div>
+  <div class="stat"><div class="stat-label">Due for pickup today</div><div class="stat-value">{{ due_today_count }}</div></div>
+  <div class="stat"><div class="stat-label">Expected amount to collect</div><div class="stat-value">{{ currency }}{{ '%.2f'|format(expected_amount) }}</div></div>
+</section>
+<section class="card">
+<h2>New order</h2>
+<form id="new-order-form" method="post" action="{{ url_for('add') }}" novalidate>
+  <datalist id="catalog-items">
+    {% for name in catalog %}<option value="{{ name }}">{% endfor %}
+  </datalist>
+  <div class="order-layout">
+    <div class="order-main">
+      <fieldset class="form-section"><legend>Customer</legend><div class="field-grid">
+        <label>Customer name<input id="customer-name" name="name" placeholder="Enter customer name" required><span class="field-error" id="name-error">Enter the customer's name.</span></label>
+        <label>Phone number<input id="customer-phone" name="phone" placeholder="+233201234567" required><span class="field-error" id="phone-error">Enter a valid phone number.</span></label>
+      </div></fieldset>
+      <label class="consent"><input type="checkbox" name="whatsapp_consent" value="1">Customer agrees to receive order updates by WhatsApp/SMS</label>
+      <fieldset class="form-section"><legend>Items</legend>
+        <div class="item-head"><span>Item</span><span>Qty</span><span>Unit price</span><span>Line total</span><span></span></div>
+        <div id="item-rows"></div>
+        <div class="quick-picks" aria-label="Quick pick common items">
+          <button type="button" data-item="Shirt">Shirt · {{ currency }}10</button>
+          <button type="button" data-item="Trousers">Trousers · {{ currency }}10</button>
+          <button type="button" data-item="Bedsheet with Pillowcase">Bedsheet · {{ currency }}25</button>
+          <button type="button" data-item="Duvet Cover (Double)">Duvet · {{ currency }}40</button>
+          <button type="button" data-item="Kente Cloth (Men's)">Kente · {{ currency }}40</button>
+        </div>
+        <button type="button" class="outline-button" id="add-item">+ Add another item</button>
+      </fieldset>
+      <fieldset class="form-section"><legend>Pickup &amp; notes</legend>
+        <label style="max-width:320px">Expected pickup<input name="pickup_date" type="date">
+          <span class="pickup-help">Expected pickup date. No automatic reminder is sent.</span>
+        </label>
+        <label style="margin-top:12px">Notes (optional)<textarea class="notes" name="notes" placeholder="For example: stain on collar or fragile item"></textarea></label>
+      </fieldset>
+    </div>
+    <aside class="order-summary">
+      <div class="summary-label">Total to pay</div>
+      <div class="total">{{ currency }}<span id="order-total">0.00</span></div>
+      <div class="payment-note">Payment is received at drop-off and pickup only.</div>
+      <button class="primary-button" type="submit">Add order</button>
+    </aside>
+  </div>
+</form>
+</section>
+<h2 class="section-title orders-heading">Orders</h2>
+<section class="card table-card">
+<div class="table-tools">
+  <input class="search-box" id="order-search" type="search" placeholder="Search name, phone or order #" aria-label="Search orders">
+  <nav class="filter-tabs" aria-label="Filter orders by status">
+    <button type="button" class="filter-tab active" data-status="All">All</button>
+    <button type="button" class="filter-tab" data-status="Received">Received</button>
+    <button type="button" class="filter-tab" data-status="Washing">Washing</button>
+    <button type="button" class="filter-tab" data-status="Ready for pickup">Ready</button>
+    <button type="button" class="filter-tab" data-status="Completed">Completed</button>
+  </nav>
+</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>#</th><th>Date received</th><th>Expected pickup</th><th>Customer</th><th>Phone</th><th>Item(s)</th><th>Qty</th><th class="amount">Amount</th><th>Status</th><th>Payment</th><th>Last message</th><th>Actions</th></tr></thead>
+<tbody>
+{% if not orders %}<tr><td colspan="12" class="empty-state"><div class="empty-icon">🧺</div>No orders yet. Add your first one above.</td></tr>{% endif %}
+{% for o in orders %}
+<tr class="order-row" data-status="{{ o.status }}" data-search="{{ (o.id|string ~ ' ' ~ o.name ~ ' ' ~ o.phone)|lower }}">
+  <td>{{ o.id }}</td><td>{{ o.date_received }}</td><td>{{ o.pickup_date or '—' }}{% if o.pickup_date and o.pickup_date < today and o.status != 'Completed' %}<span class="overdue">Overdue</span>{% endif %}</td><td>{{ o.name }}</td><td>{{ o.phone }}</td><td>{{ o.item }}</td><td>{{ o.quantity }}</td><td class="amount">{{ currency }}{{ '%.2f'|format(o.amount) }}</td>
+  <td>
+    <form class="status-form" method="post" action="{{ url_for('set_status', order_id=o.id) }}">
+      <select class="status-select status-{{ status_classes[o.status] }}" name="status" onchange="this.form.submit()">
+        {% for s in statuses %}<option {{ 'selected' if s == o.status }}>{{ s }}</option>{% endfor %}
+      </select>
+    </form>
+  </td>
+  <td>
+    <form class="status-form" method="post" action="{{ url_for('set_paid', order_id=o.id) }}">
+      <label class="paid-pill"><input type="checkbox" name="paid" value="1" {{ 'checked' if o.paid }} onchange="this.form.submit()"><span class="{{ 'paid' if o.paid else 'unpaid' }}">{{ 'Paid' if o.paid else 'Unpaid' }}</span></label>
+    </form>
+  </td>
+  <td class="tag">{{ o.last_message }}</td>
+  <td><a class="print-link" href="{{ url_for('receipt', order_id=o.id) }}" target="_blank">Print receipt</a></td>
+</tr>
+{% endfor %}
+<tr id="no-search-results" hidden><td colspan="12" class="empty-state">No matching orders.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<script>
+const catalog = {{ catalog|tojson }};
+const rows = document.getElementById('item-rows');
+const currency = {{ currency|tojson }};
+const orderForm = document.getElementById('new-order-form');
+
+function addItemRow(initialItem = '') {
+  const row = document.createElement('div');
+  row.className = 'item-row';
+  const itemCell = document.createElement('div');
+  itemCell.className = 'item-cell';
+  const item = document.createElement('input');
+  item.type = 'search'; item.name = 'item_name[]'; item.className = 'item-search';
+  item.setAttribute('list', 'catalog-items');
+  item.placeholder = 'Type to search items'; item.autocomplete = 'off'; item.required = true;
+  const itemError = document.createElement('span');
+  itemError.className = 'field-error'; itemError.textContent = 'Choose an item from the list.';
+  const quantity = document.createElement('input');
+  quantity.type = 'number'; quantity.name = 'item_quantity[]';
+  quantity.min = '1'; quantity.step = '1'; quantity.value = '1'; quantity.required = true;
+  const quantityCell = document.createElement('div'); quantityCell.className = 'cell-stack';
+  const quantityError = document.createElement('span'); quantityError.className = 'field-error';
+  quantityError.textContent = 'Enter a quantity of at least 1.';
+  quantityCell.append(quantity, quantityError);
+  const price = document.createElement('input');
+  price.type = 'number'; price.name = 'unit_price[]';
+  price.min = '0'; price.step = '0.01'; price.required = true;
+  price.setAttribute('aria-label', 'Unit price');
+  const priceLabel = document.createElement('span');
+  priceLabel.className = 'sr-only';
+  const priceCell = document.createElement('div'); priceCell.className = 'cell-stack';
+  const priceError = document.createElement('span'); priceError.className = 'field-error';
+  priceError.textContent = 'Enter a valid unit price.';
+  priceCell.append(priceLabel, price, priceError);
+  const subtotal = document.createElement('strong');
+  subtotal.className = 'line-total';
+  const remove = document.createElement('button');
+  remove.type = 'button'; remove.className = 'icon-button'; remove.textContent = '×';
+  remove.setAttribute('aria-label', 'Remove item');
+  function updatePrice() {
+    const known = Object.prototype.hasOwnProperty.call(catalog, item.value);
+    const [min, max] = known ? catalog[item.value] : [0, 0];
+    price.min = min; price.max = max;
+    price.value = known ? min : '';
+    price.readOnly = known && min === max;
+    priceLabel.textContent = known
+      ? (min === max ? 'Unit price' : `Unit price (${currency}${min}–${currency}${max})`)
+      : 'Unit price';
+    calculateTotal();
+  }
+  item.addEventListener('input', updatePrice);
+  item.addEventListener('change', updatePrice);
+  quantity.addEventListener('input', calculateTotal);
+  price.addEventListener('input', calculateTotal);
+  remove.addEventListener('click', () => { row.remove(); calculateTotal(); });
+  itemCell.append(item, itemError);
+  row.append(itemCell, quantityCell, priceCell, subtotal, remove);
+  rows.append(row);
+  if (initialItem) { item.value = initialItem; updatePrice(); }
+  calculateTotal();
+}
+
+function calculateTotal() {
+  let total = 0;
+  rows.querySelectorAll('.item-row').forEach(row => {
+    const quantity = Number(row.querySelector('[name="item_quantity[]"]').value) || 0;
+    const price = Number(row.querySelector('[name="unit_price[]"]').value) || 0;
+    const subtotal = quantity * price;
+    total += subtotal;
+    row.querySelector('strong').textContent = `${currency}${subtotal.toFixed(2)}`;
+  });
+  document.getElementById('order-total').textContent = total.toFixed(2);
+}
+
+document.getElementById('add-item').addEventListener('click', addItemRow);
+document.querySelectorAll('.quick-picks [data-item]').forEach(button => {
+  button.addEventListener('click', () => {
+    const blank = [...rows.querySelectorAll('.item-search')].find(input => !input.value);
+    if (blank) {
+      blank.value = button.dataset.item;
+      blank.dispatchEvent(new Event('input'));
+    } else {
+      addItemRow(button.dataset.item);
+    }
+  });
+});
+addItemRow();
+
+function showFieldError(input, error, message) {
+  error.textContent = message;
+  error.classList.toggle('visible', Boolean(message));
+  input.classList.toggle('invalid', Boolean(message));
+}
+
+orderForm.addEventListener('submit', event => {
+  let valid = true;
+  const name = document.getElementById('customer-name');
+  const phone = document.getElementById('customer-phone');
+  const normalizedPhone = phone.value.replace(/[ ()-]/g, '');
+  const nameError = name.value.trim() ? '' : "Enter the customer's name.";
+  const phoneError = /^[+]?[0-9]{9,15}$/.test(normalizedPhone) ? '' : 'Enter a valid phone number.';
+  showFieldError(name, document.getElementById('name-error'), nameError);
+  showFieldError(phone, document.getElementById('phone-error'), phoneError);
+  valid = !nameError && !phoneError;
+  rows.querySelectorAll('.item-row').forEach(row => {
+    const item = row.querySelector('.item-search');
+    const error = row.querySelector('.field-error');
+    const known = Object.prototype.hasOwnProperty.call(catalog, item.value);
+    const itemMessage = known ? '' : 'Choose an item from the list.';
+    showFieldError(item, error, itemMessage);
+    const quantity = row.querySelector('[name="item_quantity[]"]');
+    const quantityError = quantityCellError(row);
+    const quantityMessage = Number.isInteger(Number(quantity.value)) && Number(quantity.value) >= 1
+      ? '' : 'Enter a quantity of at least 1.';
+    showFieldError(quantity, quantityError, quantityMessage);
+    const price = row.querySelector('[name="unit_price[]"]');
+    const [minPrice, maxPrice] = known ? catalog[item.value] : [0, 0];
+    const priceValue = Number(price.value);
+    const priceMessage = known && Number.isFinite(priceValue) && priceValue >= minPrice && priceValue <= maxPrice
+      ? '' : 'Enter a valid unit price.';
+    showFieldError(price, priceCellError(row), priceMessage);
+    if (itemMessage || quantityMessage || priceMessage) valid = false;
+  });
+  if (!valid) event.preventDefault();
+});
+
+function quantityCellError(row) { return row.children[1].querySelector('.field-error'); }
+function priceCellError(row) { return row.children[2].querySelector('.field-error'); }
+
+document.getElementById('order-search').addEventListener('input', filterOrders);
+let activeStatus = 'All';
+document.querySelectorAll('.filter-tab').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelector('.filter-tab.active').classList.remove('active');
+  tab.classList.add('active');
+  activeStatus = tab.dataset.status;
+  filterOrders();
+}));
+function filterOrders() {
+  const query = document.getElementById('order-search').value.trim().toLowerCase();
+  let visible = 0;
+  document.querySelectorAll('.order-row').forEach(row => {
+    const matches = (activeStatus === 'All' || row.dataset.status === activeStatus)
+      && row.dataset.search.includes(query);
+    row.hidden = !matches;
+    if (matches) visible++;
+  });
+  const noResults = document.getElementById('no-search-results');
+  if (noResults) noResults.hidden = visible !== 0;
+}
+</script>
+</body></html>
+"""
+
+
+def clean_phone(p):
+    p = p.strip().replace(" ", "").replace("-", "")
+    if p.startswith("00"):
+        p = "+" + p[2:]
+    if p.startswith("0"):  # Ghana local format -> international
+        p = "+233" + p[1:]
+    if not p.startswith("+"):
+        p = "+" + p
+    return p
+
+
+@app.route("/")
+@requires_login
+def index():
+    today = date.today().isoformat()
+    with db() as conn:
+        orders = conn.execute(
+            "SELECT * FROM orders "
+            "ORDER BY CASE WHEN status = 'Ready for pickup' THEN 0 ELSE 1 END, id DESC"
+        ).fetchall()
+    today_count = sum(1 for order in orders if order["date_received"] == today)
+    ready_count = sum(1 for order in orders if order["status"] == "Ready for pickup")
+    due_today_count = sum(
+        1 for order in orders
+        if order["pickup_date"] == today and order["status"] != "Completed"
+    )
+    expected_amount = sum(
+        order["amount"] for order in orders if not order["paid"]
+    )
+    return render_template_string(
+        PAGE, orders=orders, statuses=STATUSES, shop=SHOP, currency=CURRENCY,
+        catalog=CATALOG, today=today, today_count=today_count,
+        ready_count=ready_count, due_today_count=due_today_count,
+        expected_amount=expected_amount,
+        status_classes={"Received": "received", "Washing": "washing",
+                        "Ready for pickup": "ready", "Completed": "completed"},
+    )
+
+
+@app.route("/add", methods=["POST"])
+@requires_login
+def add():
+    customer_name = request.form.get("name", "").strip()
+    raw_phone = request.form.get("phone", "").strip()
+    normalized_phone = re.sub(r"[\s()-]", "", raw_phone)
+    if not customer_name:
+        return "Customer name is required.", 400
+    if not re.fullmatch(r"\+?\d{9,15}", normalized_phone):
+        return "Enter a valid phone number.", 400
+
+    names = request.form.getlist("item_name[]")
+    quantities = request.form.getlist("item_quantity[]")
+    prices = request.form.getlist("unit_price[]")
+    if not names or len(names) != len(quantities) or len(names) != len(prices):
+        return "Please add at least one valid item.", 400
+
+    lines = []
+    total = 0.0
+    total_quantity = 0
+    try:
+        for name, quantity_text, price_text in zip(names, quantities, prices):
+            if name not in CATALOG:
+                return "Unknown laundry item.", 400
+            quantity = int(quantity_text)
+            price = float(price_text)
+            min_price, max_price = CATALOG[name]
+            if quantity < 1 or not min_price <= price <= max_price:
+                return "Check item quantities and prices.", 400
+            total += quantity * price
+            total_quantity += quantity
+            lines.append(f"{name} × {quantity} ({CURRENCY}{price:,.2f} each)")
+    except (TypeError, ValueError):
+        return "Check item quantities and prices.", 400
+
+    with db() as conn:
+        cur = conn.execute(
+            "INSERT INTO orders (name, phone, item, quantity, amount, pickup_date, "
+            "whatsapp_consent, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                customer_name,
+                clean_phone(normalized_phone),
+                "; ".join(lines),
+                total_quantity,
+                total,
+                request.form.get("pickup_date") or None,
+                1 if request.form.get("whatsapp_consent") == "1" else 0,
+                request.form.get("notes", "").strip(),
+            ),
+        )
+        order = conn.execute("SELECT * FROM orders WHERE id=?", (cur.lastrowid,)).fetchone()
+        result = send_update(order)
+        conn.execute("UPDATE orders SET last_message=? WHERE id=?", (result, order["id"]))
+    return redirect(url_for("index"))
+
+
+@app.route("/status/<int:order_id>", methods=["POST"])
+@requires_login
+def set_status(order_id):
+    status = request.form.get("status")
+    if status not in STATUSES:
+        return "Unknown order status.", 400
+    with db() as conn:
+        conn.execute("UPDATE orders SET status=? WHERE id=?", (status, order_id))
+        order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+        result = send_update(order)
+        conn.execute("UPDATE orders SET last_message=? WHERE id=?", (result, order_id))
+    return redirect(url_for("index"))
+
+
+@app.route("/paid/<int:order_id>", methods=["POST"])
+@requires_login
+def set_paid(order_id):
+    paid = 1 if request.form.get("paid") == "1" else 0
+    with db() as conn:
+        conn.execute("UPDATE orders SET paid=? WHERE id=?", (paid, order_id))
+    return redirect(url_for("index"))
+
+
+@app.route("/receipt/<int:order_id>")
+@requires_login
+def receipt(order_id):
+    with db() as conn:
+        order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+    if order is None:
+        return "Order not found.", 404
+    return render_template_string("""
+<!doctype html><html><head><meta charset="utf-8"><title>Receipt #{{ order.id }}</title>
+<style>body{font:14px system-ui,sans-serif;max-width:360px;margin:24px auto;padding:16px;color:#172b35}
+h1{text-align:center;font-size:20px}.rule{border-top:1px dashed #777;margin:14px 0}.line{display:flex;justify-content:space-between;gap:12px;margin:8px 0}
+.notes{font-size:12px;color:#555}button{width:100%;padding:10px;background:#087f78;color:white;border:0;border-radius:7px;font-size:15px}
+@media print{button{display:none}body{margin:0 auto}}</style></head>
+<body><h1>{{ shop }}</h1><div class="line"><b>Order #{{ order.id }}</b><span>{{ order.date_received }}</span></div>
+<div>{{ order.name }} · {{ order.phone }}</div><div class="rule"></div>
+<div>{{ order.item }}</div><div class="line"><b>Total</b><b>{{ currency }}{{ '%.2f'|format(order.amount) }}</b></div>
+<div class="line"><span>Payment</span><span>{{ 'Paid' if order.paid else 'Unpaid' }}</span></div>
+{% if order.pickup_date %}<div class="line"><span>Expected pickup</span><span>{{ order.pickup_date }}</span></div>{% endif %}
+{% if order.notes %}<p class="notes">Notes: {{ order.notes }}</p>{% endif %}
+<div class="rule"></div><p>Payment is received at drop-off and pickup only.</p>
+<button onclick="window.print()">Print receipt</button></body></html>
+""", order=order, shop=SHOP, currency=CURRENCY)
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(host="0.0.0.0", port=5000, debug=True)
