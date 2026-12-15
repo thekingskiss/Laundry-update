@@ -251,10 +251,6 @@ PAGE = """
   .primary-button:hover{background:#066b66}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:white}
   table{width:100%;border-collapse:collapse}th,td{padding:11px 12px;text-align:left;font-size:13px;border-bottom:1px solid #e8eeec;vertical-align:middle}
   th{background:#f5f9f8;color:#526661;font-size:12px;position:sticky;top:0;z-index:1}tbody tr:nth-child(even){background:#fafcfb}tbody tr:hover{background:#f0f8f6}
-  .orders-table-wrap{overflow:hidden}.orders-table{width:100%;min-width:0;table-layout:fixed}.orders-table th,.orders-table td{padding:7px 5px;font-size:11px;overflow-wrap:anywhere;min-width:0}
-  .orders-table th:nth-child(1){width:3%}.orders-table th:nth-child(2),.orders-table th:nth-child(3){width:7%}.orders-table th:nth-child(4){width:8%}.orders-table th:nth-child(5){width:8%}.orders-table th:nth-child(6){width:20%}.orders-table th:nth-child(7){width:4%}.orders-table th:nth-child(8){width:8%}.orders-table th:nth-child(9){width:9%}.orders-table th:nth-child(10){width:11%}.orders-table th:nth-child(11){width:5%}.orders-table th:nth-child(12){width:10%}
-  .orders-table .pay-cell{min-width:0}.orders-table .status-select{width:100%;max-width:none;font-size:10px;padding:6px 18px 6px 7px;background-position:right 5px center}.orders-table .amount{white-space:normal;overflow-wrap:anywhere}.orders-table .item-preview{max-width:none}
-  .orders-table-wrap .order-row[hidden]{display:none!important}.orders-pagination{display:flex;justify-content:center;align-items:center;gap:10px;padding:13px 8px}.orders-pagination[hidden]{display:none}.page-dots{display:flex;align-items:center;justify-content:center;gap:9px}.page-dot{width:11px;height:11px;min-width:11px;padding:0;border:0;border-radius:50%;background:#bfd4d0;font-size:0;cursor:pointer}.page-dot.active{background:var(--teal);box-shadow:0 0 0 3px #d8eeeb}.page-nav{width:30px;height:30px;min-width:30px;padding:0;border:1px solid #b7d9d4;border-radius:50%;background:#fff;color:#17655f;font-size:17px;line-height:1}.page-nav:disabled{opacity:.4;cursor:default}.page-ellipsis{color:#71817d}
   .amount{text-align:right;font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums}.status-form{margin:0}
   .status-select{font-size:12px;font-weight:800;border:1px solid currentColor;border-radius:999px;padding:7px 10px;cursor:pointer;max-width:150px}
   .status-received{background:#fef3c7;color:#92400e}.status-washing{background:#dbeafe;color:#1d4ed8}
@@ -292,8 +288,6 @@ PAGE = """
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   @media(max-width:760px){body{padding:18px 12px 32px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:static}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:minmax(0,1fr) 68px 90px 84px 34px;gap:5px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px}h1{font-size:24px}.brand-logo{width:85px;height:47px}}
   @media(max-width:430px){.item-row{grid-template-columns:minmax(0,1fr) 60px 78px 31px}.item-row .line-total{grid-column:1/4;text-align:right}.item-row .icon-button{grid-column:4;grid-row:1/3}}
-  @media(max-width:1100px){.orders-table th:nth-child(2),.orders-table td:nth-child(2),.orders-table th:nth-child(3),.orders-table td:nth-child(3),.orders-table th:nth-child(5),.orders-table td:nth-child(5),.orders-table th:nth-child(7),.orders-table td:nth-child(7),.orders-table th:nth-child(11),.orders-table td:nth-child(11){display:none}.orders-table th:nth-child(1){width:5%}.orders-table th:nth-child(4){width:12%}.orders-table th:nth-child(6){width:30%}.orders-table th:nth-child(8){width:10%}.orders-table th:nth-child(9){width:12%}.orders-table th:nth-child(10){width:15%}.orders-table th:nth-child(12){width:16%}}
-  @media(max-width:760px){.orders-table,.orders-table tbody{display:block;width:100%}.orders-table thead{display:none}.orders-table tbody tr.order-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 9px;padding:8px;border-bottom:1px solid #e4eeeb}.orders-table tbody tr.order-row:nth-child(even){background:#f8fbfa}.orders-table tbody tr.order-row td{display:block;padding:6px 5px;border:0;min-width:0}.orders-table tbody tr.order-row td::before{display:block;margin-bottom:3px;color:#71817d;font-size:9px;font-weight:750;text-transform:uppercase;letter-spacing:.04em}.orders-table tbody tr.order-row td:nth-child(1){display:none}.orders-table tbody tr.order-row td:nth-child(4)::before{content:'Customer'}.orders-table tbody tr.order-row td:nth-child(6){grid-column:1/-1}.orders-table tbody tr.order-row td:nth-child(6)::before{content:'Service and items'}.orders-table tbody tr.order-row td:nth-child(8)::before{content:'Amount'}.orders-table tbody tr.order-row td:nth-child(9)::before{content:'Status'}.orders-table tbody tr.order-row td:nth-child(10){grid-column:1/-1}.orders-table tbody tr.order-row td:nth-child(10)::before{content:'Payment'}.orders-table tbody tr.order-row td:nth-child(12){grid-column:1/-1}.orders-table tbody tr.order-row td:nth-child(12)::before{content:'Actions'}.orders-table tbody tr.order-row td:nth-child(12) .action-links{display:flex}.orders-table tbody tr.order-row td:nth-child(12) a{flex:1;text-align:center}.orders-table #no-search-results{display:block}.orders-table #no-search-results[hidden]{display:none!important}.orders-table #no-search-results td{display:block;width:100%}}
 </style><link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}"></head><body>
 <header class="brand-header"><span class="brand-logo-wrap"><img class="brand-logo" src="{{ url_for('static', filename='mums-love-laundry-logo.png') }}" alt="Mum's Love Laundry logo"></span><h1>Orders</h1><nav class="nav-links" aria-label="Staff pages"><a href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a></nav></header>
 <section class="stats" aria-label="Today's overview">
@@ -380,8 +374,8 @@ PAGE = """
   </nav>
   <nav class="filter-tabs" aria-label="Filter orders by payment"><button type="button" class="filter-tab payment-filter active" data-payment="All">All payments</button><button type="button" class="filter-tab payment-filter" data-payment="Unpaid">Unpaid</button><button type="button" class="filter-tab payment-filter" data-payment="Paid">Paid</button></nav>
 </div>
-<div class="table-wrap orders-table-wrap">
-<table class="orders-table">
+<div class="table-wrap">
+<table>
 <thead><tr><th>#</th><th>Date received</th><th>Expected pickup</th><th>Customer</th><th>Phone</th><th>Item(s)</th><th>Qty</th><th class="amount">Amount</th><th>Status</th><th>Payment</th><th>Last message</th><th>Actions</th></tr></thead>
 <tbody>
 {% if not orders %}<tr><td colspan="12" class="empty-state"><div class="empty-icon">🧺</div>No orders yet. Add your first one above.</td></tr>{% endif %}
@@ -409,7 +403,6 @@ PAGE = """
 </tbody>
 </table>
 </div>
-<nav id="orders-pagination" class="orders-pagination" aria-label="Order pages" hidden></nav>
 </section>
 <dialog id="payment-dialog"><form id="payment-dialog-form" class="pay-dialog" method="dialog"><h2 id="payment-dialog-title">Record payment</h2><p id="payment-dialog-warning" hidden></p><input type="hidden" name="order_id"><input type="hidden" name="complete_order" value="0"><label>Amount received</label><input name="amount" type="number" min="0" step="0.01" readonly><label>Payment method</label><div class="pay-methods">{% for method in payment_methods %}<input id="dlg-pm-{{ loop.index }}" type="radio" name="payment_method" value="{{ method }}" {{ 'checked' if loop.first }}><label for="dlg-pm-{{ loop.index }}">{% if method == 'Cash' %}💵{% elif method == 'MoMo' %}📱{% elif method == 'Bank transfer' %}🏦{% else %}💳{% endif %} {{ method }}</label>{% endfor %}</div><label>Paid at</label><div class="pay-methods"><input id="moment-drop" type="radio" name="payment_moment" value="Drop-off" checked><label for="moment-drop">Drop-off</label><input id="moment-pickup" type="radio" name="payment_moment" value="Pickup"><label for="moment-pickup">Pickup</label></div><label class="dialog-reference-field" hidden>Reference / transaction ID<input name="payment_reference" placeholder="Optional transaction reference"></label><div class="dialog-actions"><button class="dialog-cancel" value="cancel">Cancel</button><button class="dialog-confirm" id="payment-confirm" value="confirm">Confirm payment</button></div></form></dialog>
 <script>
@@ -681,8 +674,6 @@ function priceCellError(row) { return row.children[2].querySelector('.field-erro
 document.getElementById('order-search').addEventListener('input', filterOrders);
 let activeStatus = 'All';
 let activePayment = 'All';
-let activePage = 1;
-const ordersPerPage = 10;
 document.querySelectorAll('[aria-label="Filter orders by status"] .filter-tab').forEach(tab => tab.addEventListener('click', () => {
   document.querySelector('[aria-label="Filter orders by status"] .filter-tab.active')?.classList.remove('active');
   tab.classList.add('active');
@@ -693,61 +684,19 @@ document.querySelectorAll('.payment-filter').forEach(tab => tab.addEventListener
   document.querySelectorAll('.payment-filter').forEach(button => button.classList.remove('active'));
   tab.classList.add('active'); activePayment = tab.dataset.payment; filterOrders();
 }));
-function filterOrders(resetPage = true) {
-  if (resetPage) activePage = 1;
+function filterOrders() {
   const query = document.getElementById('order-search').value.trim().toLowerCase();
-  const matches = [...document.querySelectorAll('.order-row')].filter(row =>
-    (activeStatus === 'All' || row.dataset.status === activeStatus)
+  let visible = 0;
+  document.querySelectorAll('.order-row').forEach(row => {
+    const matches = (activeStatus === 'All' || row.dataset.status === activeStatus)
       && (activePayment === 'All' || row.dataset.paid === activePayment)
-      && row.dataset.search.includes(query));
-  const pageCount = Math.max(1, Math.ceil(matches.length / ordersPerPage));
-  activePage = Math.min(activePage, pageCount);
-  const firstVisible = (activePage - 1) * ordersPerPage;
-  const lastVisible = firstVisible + ordersPerPage;
-  const matchSet = new Set(matches.slice(firstVisible, lastVisible));
-  document.querySelectorAll('.order-row').forEach(row => { row.hidden = !matchSet.has(row); });
-  const noResults = document.getElementById('no-search-results');
-  if (noResults) noResults.hidden = matches.length !== 0 || document.querySelectorAll('.order-row').length === 0;
-  renderOrderPagination(pageCount);
-}
-
-function renderOrderPagination(pageCount) {
-  const pagination = document.getElementById('orders-pagination');
-  pagination.replaceChildren();
-  pagination.hidden = pageCount <= 1;
-  if (pageCount <= 1) return;
-
-  function addButton(label, page, className, ariaLabel, disabled = false) {
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = className; button.textContent = label;
-    button.setAttribute('aria-label', ariaLabel);
-    if (className.includes('page-dot') && page === activePage) button.setAttribute('aria-current', 'page');
-    button.disabled = disabled;
-    button.addEventListener('click', () => { activePage = page; filterOrders(false); });
-    pagination.append(button);
-  }
-
-  addButton('‹', Math.max(1, activePage - 1), 'page-nav', 'Previous orders page', activePage === 1);
-  const dots = document.createElement('div'); dots.className = 'page-dots';
-  const shownPages = new Set([1, pageCount]);
-  for (let page = Math.max(1, activePage - 1); page <= Math.min(pageCount, activePage + 1); page++) shownPages.add(page);
-  let previousPage = 0;
-  [...shownPages].sort((a, b) => a - b).forEach(page => {
-    if (page - previousPage > 1) {
-      const ellipsis = document.createElement('span'); ellipsis.className = 'page-ellipsis'; ellipsis.textContent = '…';
-      dots.append(ellipsis);
-    }
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = `page-dot${page === activePage ? ' active' : ''}`;
-    button.title = `Page ${page}`; button.setAttribute('aria-label', `Page ${page}`);
-    if (page === activePage) button.setAttribute('aria-current', 'page');
-    button.addEventListener('click', () => { activePage = page; filterOrders(false); });
-    dots.append(button); previousPage = page;
+      && row.dataset.search.includes(query);
+    row.hidden = !matches;
+    if (matches) visible++;
   });
-  pagination.append(dots);
-  addButton('›', Math.min(pageCount, activePage + 1), 'page-nav', 'Next orders page', activePage === pageCount);
+  const noResults = document.getElementById('no-search-results');
+  if (noResults) noResults.hidden = visible !== 0;
 }
-filterOrders();
 </script>
 </body></html>
 """
