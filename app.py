@@ -14,7 +14,7 @@ load_dotenv()
 
 app = Flask(__name__)
 DB = "laundry.db"
-SHOP = os.getenv("SHOP_NAME", "Our Laundry")
+SHOP = os.getenv("SHOP_NAME", "Mum's Love Laundry")
 
 STATUSES = ["Received", "Washing", "Washed", "Ironing", "Ready for pickup", "Completed"]
 
@@ -620,21 +620,51 @@ def receipt(order_id):
         order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
     if order is None:
         return "Order not found.", 404
+    receipt_text = "\n".join([
+        f"Receipt from {SHOP}",
+        f"Order #{order['id']}",
+        f"Date received: {order['date_received']}",
+        f"Customer: {order['name']}",
+        f"Items: {order['item']}",
+        f"Total: {CURRENCY}{order['amount']:,.2f}",
+        f"Payment: {'Paid' if order['paid'] else 'Unpaid'}",
+        *([f"Expected pickup: {order['pickup_date']}"] if order['pickup_date'] else []),
+        *([f"Notes: {order['notes']}"] if order['notes'] else []),
+        "Payment is received at drop-off and pickup only.",
+    ])
     return render_template_string("""
 <!doctype html><html><head><meta charset="utf-8"><title>Receipt #{{ order.id }}</title>
 <style>body{font:14px system-ui,sans-serif;max-width:360px;margin:24px auto;padding:16px;color:#172b35}
 h1{text-align:center;font-size:20px}.rule{border-top:1px dashed #777;margin:14px 0}.line{display:flex;justify-content:space-between;gap:12px;margin:8px 0}
 .notes{font-size:12px;color:#555}button{width:100%;padding:10px;background:#087f78;color:white;border:0;border-radius:7px;font-size:15px}
+.share{margin:14px 0}.share label{display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-bottom:10px}.share-actions{display:flex;gap:8px}.share-actions button{cursor:pointer}.share-actions button:disabled{opacity:.45;cursor:not-allowed}.share-actions .sms{background:#435a72}
 @media print{button{display:none}body{margin:0 auto}}</style></head>
-<body><h1>{{ shop }}</h1><div class="line"><b>Order #{{ order.id }}</b><span>{{ order.date_received }}</span></div>
+<body><h1>Receipt from {{ shop }}</h1><div class="line"><b>Order #{{ order.id }}</b><span>{{ order.date_received }}</span></div>
 <div>{{ order.name }} · {{ order.phone }}</div><div class="rule"></div>
 <div>{{ order.item }}</div><div class="line"><b>Total</b><b>{{ currency }}{{ '%.2f'|format(order.amount) }}</b></div>
 <div class="line"><span>Payment</span><span>{{ 'Paid' if order.paid else 'Unpaid' }}</span></div>
 {% if order.pickup_date %}<div class="line"><span>Expected pickup</span><span>{{ order.pickup_date }}</span></div>{% endif %}
 {% if order.notes %}<p class="notes">Notes: {{ order.notes }}</p>{% endif %}
 <div class="rule"></div><p>Payment is received at drop-off and pickup only.</p>
-<button onclick="window.print()">Print receipt</button></body></html>
-""", order=order, shop=SHOP, currency=CURRENCY)
+<button onclick="window.print()">Print receipt</button>
+<section class="share"><label><input id="receipt-consent" type="checkbox">Customer requested this receipt by message</label>
+<div class="share-actions"><button id="share-whatsapp" type="button" disabled>Share via WhatsApp</button><button id="share-sms" class="sms" type="button" disabled>Share via SMS</button></div></section>
+<script>
+const consent=document.getElementById('receipt-consent');
+const whatsapp=document.getElementById('share-whatsapp');
+const sms=document.getElementById('share-sms');
+const phone={{ order.phone|tojson }};
+const receiptMessage={{ receipt_text|tojson }};
+consent.addEventListener('change',()=>{whatsapp.disabled=!consent.checked;sms.disabled=!consent.checked;});
+whatsapp.addEventListener('click',()=>{
+  const digits=phone.replace(/[^0-9]/g,'');
+  window.open(`https://wa.me/${digits}?text=${encodeURIComponent(receiptMessage)}`,'_blank','noopener');
+});
+sms.addEventListener('click',()=>{
+  window.location.href=`sms:${phone}?body=${encodeURIComponent(receiptMessage)}`;
+});
+</script></body></html>
+""", order=order, shop=SHOP, currency=CURRENCY, receipt_text=receipt_text)
 
 
 if __name__ == "__main__":
