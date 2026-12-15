@@ -16,7 +16,7 @@ app = Flask(__name__)
 DB = "laundry.db"
 SHOP = os.getenv("SHOP_NAME", "Our Laundry")
 
-STATUSES = ["Received", "Washing", "Ready for pickup", "Completed"]
+STATUSES = ["Received", "Washing", "Washed", "Ironing", "Ready for pickup", "Completed"]
 
 # Prices transcribed from the supplied Mum's Love Laundry price list (GH₵).
 # Items with a range let staff choose the exact unit price for that order.
@@ -58,6 +58,8 @@ PAYMENT_NOTE = "Payment is strictly received at drop-off and pickup only."
 MESSAGES = {
     "Received": "Hi {name}, {shop} has received your laundry (order #{id}). Amount to be paid: {amount}.",
     "Washing": "Hi {name}, your laundry (order #{id}) is now being washed. Amount to be paid: {amount}.",
+    "Washed": "Hi {name}, your laundry (order #{id}) has been washed and is ready for ironing. Amount to be paid: {amount}.",
+    "Ironing": "Hi {name}, your laundry (order #{id}) is now being ironed. Amount to be paid: {amount}.",
     "Ready for pickup": "Hi {name}, good news! Your laundry (order #{id}) is ready for pickup at {shop}. Amount to be paid: {amount}.",
     "Completed": "Hi {name}, thank you for choosing {shop}! Order #{id} is complete. Amount paid: {amount}.",
 }
@@ -200,6 +202,7 @@ PAGE = """
   .amount{text-align:right;font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums}.status-form{margin:0}
   .status-select{font-size:12px;font-weight:700;border:0;border-radius:999px;padding:7px 10px;cursor:pointer;max-width:150px}
   .status-received{background:#fff4ca;color:#765b00}.status-washing{background:#dceeff;color:#14558a}
+  .status-washed{background:#d8f1eb;color:#176b5d}.status-ironing{background:#eee5ff;color:#6442a0}
   .status-ready{background:#dff5e7;color:#17643a}.status-completed{background:#e8eceb;color:#52615e}
   .overdue{display:inline-block;background:#ffe4e1;color:#a52c24;border-radius:999px;padding:3px 7px;font-size:11px;font-weight:750;margin-left:5px}
   .tag{font-size:12px;color:#667772}.section-title{display:flex;align-items:center;gap:8px}
@@ -273,6 +276,8 @@ PAGE = """
     <button type="button" class="filter-tab active" data-status="All">All</button>
     <button type="button" class="filter-tab" data-status="Received">Received</button>
     <button type="button" class="filter-tab" data-status="Washing">Washing</button>
+    <button type="button" class="filter-tab" data-status="Washed">Washed</button>
+    <button type="button" class="filter-tab" data-status="Ironing">Ironing</button>
     <button type="button" class="filter-tab" data-status="Ready for pickup">Ready</button>
     <button type="button" class="filter-tab" data-status="Completed">Completed</button>
   </nav>
@@ -497,6 +502,7 @@ def index():
         ready_count=ready_count, due_today_count=due_today_count,
         expected_amount=expected_amount,
         status_classes={"Received": "received", "Washing": "washing",
+                        "Washed": "washed", "Ironing": "ironing",
                         "Ready for pickup": "ready", "Completed": "completed"},
     )
 
