@@ -23,6 +23,12 @@ WhatsApp message automatically, with SMS as a fallback.
    python app.py
 Open http://localhost:5000 in your browser and log in.
 
+## Deploy on GitHub with Render
+- Push this repository to GitHub. In Render, choose **New > Blueprint** and select the repository; Render reads `render.yaml` to configure the app and a persistent disk for its SQLite database.
+- Set `STAFF_PASSWORD` to a strong password in Render's environment settings. Set Twilio variables there if you want WhatsApp/SMS updates; they are optional.
+- Deploy and open the Render URL. The staff login uses `STAFF_USER` and `STAFF_PASSWORD`.
+- The persistent disk is required to retain orders across deploys. Render disks require a paid service plan.
+
 ## Going live
 - Sandbox only messages people who joined it. For real customers, register your
   business WhatsApp number in Twilio and get message templates approved.

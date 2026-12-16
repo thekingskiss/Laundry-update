@@ -15,7 +15,7 @@ mimetypes.add_type("image/webp", ".webp")
 load_dotenv()
 
 app = Flask(__name__)
-DB = "laundry.db"
+DB = os.getenv("DB_PATH", "laundry.db")
 SHOP = os.getenv("SHOP_NAME", "Mum's Love Laundry")
 
 STATUSES = ["Received", "Washing", "Washed", "Ironing", "Ready for pickup", "Completed"]
@@ -87,7 +87,9 @@ MESSAGES = {
     "Completed": "Hi {name}, thank you for choosing {shop}! Order #{id} is complete. Service: {service}. Items: {items}. Amount paid: {amount}.",
 }
 
-twilio = Client(os.getenv("TWILIO_ACCOUNT_SID"), os.getenv("TWILIO_AUTH_TOKEN"))
+twilio_sid = os.getenv("TWILIO_ACCOUNT_SID", "")
+twilio_token = os.getenv("TWILIO_AUTH_TOKEN", "")
+twilio = Client(twilio_sid, twilio_token) if twilio_sid and twilio_token else None
 
 
 # ---------- database ----------
@@ -204,6 +206,8 @@ def send_update(order):
     """Try WhatsApp first, fall back to SMS. Returns a short result text."""
     if not order["whatsapp_consent"]:
         return "Not sent: customer did not opt in"
+    if twilio is None:
+        return "Not sent: Twilio is not configured"
     amount = f"{CURRENCY}{order['amount']:,.2f}"
     body = MESSAGES[order["status"]].format(
         name=order["name"], id=order["id"], shop=SHOP, amount=amount,
@@ -1231,6 +1235,10 @@ register_staff_pages(
 )
 
 
+with app.app_context():
+    init_db()
+
+
 if __name__ == "__main__":
     init_db()
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")), debug=False)

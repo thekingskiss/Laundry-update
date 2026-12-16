@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: laundry-update
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    disk:
+      name: laundry-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /var/data/laundry.db
+      - key: STAFF_USER
+        value: admin
+      - key: STAFF_PASSWORD
+        generateValue: true
