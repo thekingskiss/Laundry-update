@@ -243,19 +243,20 @@ PAGE = """
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ shop }} - Orders</title>
 <style>
-  :root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172b35;--teal:#087f78;--line:#dfe8e6}
+  :root{font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.45;color:#172b35;--teal:#087f78;--line:#dfe8e6}
+  small,.pricing-detail,.field-error,.amount-breakdown,.pay-sub,.tag,.pickup-help,.stat-label{font-size:12px!important}
   body{background:linear-gradient(rgba(8,70,64,.78),rgba(8,70,64,.78)),url("{{ url_for('static', filename='laundry-bg.webp') }}") center/cover no-repeat fixed;color:#fff}
   *{box-sizing:border-box} body{max-width:1250px;margin:0 auto;padding:28px 20px 48px}
-  h1{font-size:28px;margin:0 0 22px} h2{font-size:19px;margin:0 0 18px} h3{font-size:16px;margin:0 0 14px}
+  h1{font-size:30px;margin:0 0 22px} h2{font-size:21px;margin:0 0 18px} h3{font-size:18px;margin:0 0 14px}
   .brand-header{display:flex;align-items:center;gap:18px;margin-bottom:22px}.brand-header h1{margin:0}
-  .nav-links{display:flex;gap:8px;margin-left:auto}.nav-links a{padding:8px 12px;border:1px solid #b7d9d4;border-radius:999px;background:#fff;color:#17655f;text-decoration:none;font-size:13px;font-weight:650}
+  .nav-links{display:flex;gap:8px;margin-left:auto}.nav-links a{padding:8px 12px;border:1px solid #b7d9d4;border-radius:999px;background:#fff;color:#17655f;text-decoration:none;font-size:14px;font-weight:650}
   .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:24px}
   .stat,.card{background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px #203b3510;color:#172b35}
   .stat{padding:16px 18px}.stat-label{font-size:13px;color:#637570}.stat-value{font-size:25px;font-weight:750;margin-top:5px;color:#173c3a}
   .card{padding:22px;margin-bottom:26px}.order-layout{display:grid;grid-template-columns:minmax(0,1fr) 255px;gap:22px}
   .order-main{display:grid;gap:16px}.form-section{border:0;border-top:1px solid var(--line);padding:15px 0 0;margin:0;min-width:0}
   .form-section legend{font-weight:700;padding:0 10px 0 0}.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  label{display:grid;gap:6px;font-size:13px;font-weight:650;color:#415651} input,button{font:inherit}
+  label{display:grid;gap:6px;font-size:15px;font-weight:650;color:#415651} input,button{font:inherit}
   input{width:100%;padding:10px 11px;border:1px solid #cbd8d5;border-radius:8px;background:#fff;color:#172b35;font-size:15px}
   input:focus{outline:2px solid #77c7c0;border-color:var(--teal)}input:disabled{background:#edf2f0;color:#526661}
   .pickup-help{font-size:12px;font-weight:400;color:#71817d;margin-top:-2px}
@@ -273,7 +274,7 @@ PAGE = """
   .payment-note{font-size:12px;line-height:1.5;color:#526661;border-top:1px solid #d3e9e5;padding-top:12px}
   .primary-button{width:100%;margin-top:18px;background:var(--teal);color:white;border:0;border-radius:9px;padding:13px 16px;font-weight:750;font-size:15px;cursor:pointer}
   .primary-button:hover{background:#066b66}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:white}
-  table{width:100%;border-collapse:collapse}th,td{padding:11px 12px;text-align:left;font-size:13px;border-bottom:1px solid #e8eeec;vertical-align:middle}
+  table{width:100%;border-collapse:collapse}th,td{padding:11px 12px;text-align:left;font-size:14px;border-bottom:1px solid #e8eeec;vertical-align:middle}
   th{background:#f5f9f8;color:#526661;font-size:12px;position:sticky;top:0;z-index:1}tbody tr:nth-child(even){background:#fafcfb}tbody tr:hover{background:#f0f8f6}
   .amount{text-align:right;font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums}.amount-breakdown{display:block;color:#667772;font-size:10px;font-weight:500;line-height:1.4}.amount-discount{color:#a24e46}.amount-final{display:block;font-weight:800}.status-form{margin:0}
   .status-select{font-size:12px;font-weight:800;border:1px solid currentColor;border-radius:999px;padding:7px 10px;cursor:pointer;max-width:150px}
@@ -1184,7 +1185,7 @@ def receipt(order_id):
     ])
     return render_template_string("""
 <!doctype html><html><head><meta charset="utf-8"><title>Receipt #{{ order.id }}</title>
-<style>body{font:14px system-ui,sans-serif;max-width:360px;margin:24px auto;padding:16px;color:#172b35}
+<style>body{font:16px/1.5 Arial,Helvetica,sans-serif;max-width:360px;margin:24px auto;padding:16px;color:#172b35}
 h1{text-align:center;font-size:20px}.rule{border-top:1px dashed #777;margin:14px 0}.line{display:flex;justify-content:space-between;gap:12px;margin:8px 0}
 .notes{font-size:12px;color:#555}button{width:100%;padding:10px;background:#087f78;color:white;border:0;border-radius:7px;font-size:15px}
 .share{margin:14px 0}.share label{display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-bottom:10px}.share-actions{display:flex;gap:8px}.share-actions button{cursor:pointer}.share-actions button:disabled{opacity:.45;cursor:not-allowed}.share-actions .sms{background:#435a72}
