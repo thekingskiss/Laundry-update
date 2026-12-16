@@ -1,14 +1,36 @@
-/* Shared image and teal overlay used across the app. */
+/* Shared MLL palette and background treatment. */
+:root{
+  --teal:#0b7f74;
+  --red:#d62839;
+  --amber:#f5a524;
+  --blue:#2d9cdb;
+  --green:#2fb170;
+  --purple:#7c5cff;
+}
 body{
-  background:linear-gradient(rgba(8,70,64,.78),rgba(8,70,64,.78)),
+  background:linear-gradient(135deg,rgba(11,127,116,.70),rgba(45,156,219,.55)),
     url('/static/laundry-bg.webp') center/cover no-repeat fixed;
   min-height:100vh;
 }
 h1,.page-title,.topbar h1{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.25)}
 .period-note,.date-range{color:rgba(255,255,255,.88)}
-.card,.stat{background:rgba(255,255,255,.94);backdrop-filter:blur(6px)}
+.card,.stat{background:rgba(255,255,255,.90);backdrop-filter:blur(6px)}
 .card{min-width:0}
 .split{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
 .table-wrap{min-width:0;overflow-x:auto}
-.nav-links a,.period-tabs a{background:rgba(255,255,255,.92)}
+.nav-links a,.period-tabs a{background:rgba(255,255,255,.92);transition:transform .15s ease,background-color .15s ease}
+.nav-links a.active,.period-tabs a.active{background:linear-gradient(135deg,var(--red),#f0566a);border-color:transparent;color:#fff;box-shadow:0 4px 12px rgba(214,40,57,.28)}
+.nav-links a:hover,.period-tabs a:hover{background:#fff;transform:translateY(-1px)}
+.stat{border-top:5px solid var(--teal)}
+.stat:nth-child(1){border-top-color:var(--blue)}
+.stat:nth-child(2){border-top-color:var(--green)}
+.stat:nth-child(3){border-top-color:var(--amber)}
+.stat:nth-child(4){border-top-color:var(--purple)}
+.stat:nth-child(5){border-top-color:var(--red)}
+.stat:nth-child(1) strong{color:#1f7fb8}.stat:nth-child(2) strong{color:#1f8f5a}
+.stat:nth-child(3) strong{color:#b97700}.stat:nth-child(4) strong{color:#5b3fd1}
+.stat:nth-child(5) strong{color:#b01e2d}
+.stat:nth-child(1) .stat-value{color:#1f7fb8}.stat:nth-child(2) .stat-value{color:#1f8f5a}
+.stat:nth-child(3) .stat-value{color:#b97700}.stat:nth-child(4) .stat-value{color:#5b3fd1}
+.stat:nth-child(5) .stat-value{color:#b01e2d}
 @media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
