@@ -313,18 +313,18 @@ PAGE = """
   .field-error{display:none;color:#ba3029;font-size:12px;font-weight:600}.field-error.visible{display:block}.invalid{border-color:#ba3029!important}
   .date-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-  @media(max-width:760px){body{padding:18px 12px 100px;background-attachment:scroll}.brand-header{flex-wrap:wrap}.brand-header h1{font-size:21px}.nav-links{position:fixed;bottom:0;left:0;right:0;z-index:50;display:flex;justify-content:space-around;gap:6px;margin:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);box-shadow:0 -2px 12px #203b3526}.nav-links a{flex:1;text-align:center;white-space:nowrap}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:sticky;bottom:72px;z-index:20;box-shadow:0 -4px 18px #203b3520}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:1fr 1fr auto;gap:7px;padding:8px;border:1px solid var(--line);border-radius:10px}.item-row .item-cell{grid-column:1/-1}.item-row .cell-stack:nth-child(2)::before{content:"Qty";font-size:12px}.item-row .cell-stack:nth-child(3)::before{content:"Unit price";font-size:12px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px;grid-column:1/3;text-align:right}.item-row .icon-button{grid-column:3;grid-row:2/4}h1{font-size:21px}.brand-logo{width:68px;height:38px}.filter-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:4px}.filter-tab{flex:0 0 auto}.table-wrap{overflow:visible;border:0;background:transparent}.table-wrap table{width:100%;min-width:0}.table-wrap thead{display:none}.table-wrap tbody{display:grid;gap:10px}.table-wrap tr.order-row{display:block;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 2px 10px #203b3510}.table-wrap tr.order-row td{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1px solid #edf2f1;overflow-wrap:anywhere}.table-wrap tr.order-row td::before{flex:0 0 86px;font-weight:700;color:#587571}.table-wrap tr.order-row td:nth-child(1)::before{content:'Order #'}.table-wrap tr.order-row td:nth-child(2)::before{content:'Received'}.table-wrap tr.order-row td:nth-child(3)::before{content:'Pickup'}.table-wrap tr.order-row td:nth-child(4)::before{content:'Customer'}.table-wrap tr.order-row td:nth-child(5)::before{content:'Phone'}.table-wrap tr.order-row td:nth-child(6)::before{content:'Items'}.table-wrap tr.order-row td:nth-child(7)::before{content:'Qty'}.table-wrap tr.order-row td:nth-child(8)::before{content:'Amount'}.table-wrap tr.order-row td:nth-child(9)::before{content:'Status'}.table-wrap tr.order-row td:nth-child(10)::before{content:'Payment'}.table-wrap tr.order-row td:nth-child(11)::before{content:'Message'}.table-wrap tr.order-row td:nth-child(12)::before{content:'Actions'}.table-wrap tr.order-row td:last-child{border:0}.empty-state{display:block!important;width:100%;background:#fff;border-radius:12px}.empty-state::before{content:none!important}.table-wrap tr[hidden]{display:none!important}.table-wrap tr:not(.order-row) td{display:block;width:100%;min-width:0}.payment-button,.undo-payment,.action-links a{min-height:44px}.table-wrap tr.order-row .amount{white-space:normal}}
+  @media(max-width:760px){body{padding:18px 12px 100px;background-attachment:scroll}.brand-header{flex-wrap:wrap}.brand-header h1{font-size:21px}.nav-links{position:fixed;bottom:0;left:0;right:0;z-index:50;display:flex;justify-content:space-around;gap:6px;margin:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);box-shadow:0 -2px 12px #203b3526}.nav-links a{flex:1;text-align:center;white-space:nowrap;padding:8px 5px;font-size:12px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{padding:12px}.stat-value{font-size:21px}.card{padding:16px}.order-layout{grid-template-columns:1fr}.order-summary{position:sticky;bottom:72px;z-index:20;box-shadow:0 -4px 18px #203b3520}.field-grid{grid-template-columns:1fr}.item-head{display:none}.item-row{grid-template-columns:1fr 1fr auto;gap:7px;padding:8px;border:1px solid var(--line);border-radius:10px}.item-row .item-cell{grid-column:1/-1}.item-row .cell-stack:nth-child(2)::before{content:"Qty";font-size:12px}.item-row .cell-stack:nth-child(3)::before{content:"Unit price";font-size:12px}.item-row input{padding:9px 6px;font-size:13px}.line-total{font-size:12px;grid-column:1/3;text-align:right}.item-row .icon-button{grid-column:3;grid-row:2/4}h1{font-size:21px}.brand-logo{width:68px;height:38px}.filter-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:4px}.filter-tab{flex:0 0 auto}.table-wrap{overflow:visible;border:0;background:transparent}.table-wrap table{width:100%;min-width:0}.table-wrap thead{display:none}.table-wrap tbody{display:grid;gap:10px}.table-wrap tr.order-row{display:block;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 2px 10px #203b3510}.table-wrap tr.order-row td{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1px solid #edf2f1;overflow-wrap:anywhere}.table-wrap tr.order-row td::before{flex:0 0 86px;font-weight:700;color:#587571}.table-wrap tr.order-row td:nth-child(1)::before{content:'Order #'}.table-wrap tr.order-row td:nth-child(2)::before{content:'Received'}.table-wrap tr.order-row td:nth-child(3)::before{content:'Pickup'}.table-wrap tr.order-row td:nth-child(4)::before{content:'Customer'}.table-wrap tr.order-row td:nth-child(5)::before{content:'Phone'}.table-wrap tr.order-row td:nth-child(6)::before{content:'Items'}.table-wrap tr.order-row td:nth-child(7)::before{content:'Qty'}.table-wrap tr.order-row td:nth-child(8)::before{content:'Amount'}.table-wrap tr.order-row td:nth-child(9)::before{content:'Status'}.table-wrap tr.order-row td:nth-child(10)::before{content:'Payment'}.table-wrap tr.order-row td:nth-child(11)::before{content:'Message'}.table-wrap tr.order-row td:nth-child(12)::before{content:'Actions'}.table-wrap tr.order-row td:last-child{border:0}.empty-state{display:block!important;width:100%;background:#fff;border-radius:12px}.empty-state::before{content:none!important}.table-wrap tr[hidden]{display:none!important}.table-wrap tr:not(.order-row) td{display:block;width:100%;min-width:0}.payment-button,.undo-payment,.action-links a{min-height:44px}.table-wrap tr.order-row .amount{white-space:normal}}
   @media(max-width:430px){.item-row{grid-template-columns:1fr 1fr auto}}
 </style><link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}"></head><body>
-<header class="brand-header"><img class="brand-logo" src="{{ url_for('static', filename='mll-logo.png') }}" alt="Mum's Love Laundry"><h1>{{ shop }} · Orders</h1><nav class="nav-links" aria-label="Staff pages"><a class="active" href="{{ url_for('index') }}">Orders</a><a href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a></nav></header>
-<section class="stats" aria-label="Today's overview">
+<header class="brand-header"><img class="brand-logo" src="{{ url_for('static', filename='mll-logo.png') }}" alt="Mum's Love Laundry"><h1>{{ shop }} · {{ 'New order' if show_entry else 'Orders' }}</h1><nav class="nav-links" aria-label="Staff pages"><a class="{{ 'active' if show_orders }}" href="{{ url_for('index') }}">Orders</a><a class="{{ 'active' if show_entry }}" href="{{ url_for('new_order') }}">New order</a><a href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a></nav></header>
+<section class="stats" aria-label="Today's overview" {% if show_entry %}hidden{% endif %}>
   <div class="stat"><div class="stat-label">Orders today</div><div class="stat-value">{{ today_count }}</div></div>
   <div class="stat"><div class="stat-label">Ready for pickup</div><div class="stat-value">{{ ready_count }}</div></div>
   <div class="stat"><div class="stat-label">Due for pickup today</div><div class="stat-value">{{ due_today_count }}</div></div>
   <div class="stat"><div class="stat-label">Expected amount to collect</div><div class="stat-value">{{ currency }}{{ '%.2f'|format(expected_amount) }}</div></div>
   <div class="stat"><div class="stat-label">Collected today</div><div class="stat-value">{{ currency }}{{ '%.2f'|format(collected_today) }}</div><div class="stat-label">{{ collected_by_method|join(' · ') }}</div></div>
 </section>
-<section class="card">
+<section class="card" {% if show_orders %}hidden{% endif %}>
 <h2>New order</h2>
 <form id="new-order-form" method="post" action="{{ url_for('add') }}" novalidate>
   <datalist id="catalog-items">
@@ -386,8 +386,8 @@ PAGE = """
   </div>
 </form>
 </section>
-<h2 class="section-title orders-heading">Orders</h2>
-<section class="card table-card">
+<h2 class="section-title orders-heading" {% if show_entry %}hidden{% endif %}>Orders</h2>
+<section class="card table-card" {% if show_entry %}hidden{% endif %}>
 <div class="table-tools">
   <input class="search-box" id="order-search" type="search" placeholder="Search name, phone or order #" aria-label="Search orders">
   <nav class="filter-tabs" aria-label="Filter orders by status">
@@ -885,9 +885,12 @@ def price():
     return result
 
 
+@app.route("/new", endpoint="new_order")
 @app.route("/")
 @requires_login
 def index():
+    show_entry = request.path == "/new"
+    show_orders = not show_entry
     today = date.today().isoformat()
     with db() as conn:
         staff_members = conn.execute("SELECT id, name FROM staff WHERE active=1 ORDER BY name COLLATE NOCASE").fetchall()
@@ -937,6 +940,7 @@ def index():
         status_classes={"Received": "received", "Washing": "washing",
                         "Washed": "washed", "Ironing": "ironing",
                         "Ready for pickup": "ready", "Completed": "completed"},
+        show_entry=show_entry, show_orders=show_orders,
     )
 
 

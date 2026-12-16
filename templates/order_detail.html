@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='staff.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}"></head>
 <body><main class="wrap order-detail-page">
 <header class="topbar"><div class="page-brand"><img src="{{ url_for('static', filename='mll-logo.png') }}" alt="Mum's Love Laundry"><h1>{{ shop }} · Order #{{ order.id }}</h1></div><nav class="nav-links" aria-label="Main navigation">
-<a href="{{ url_for('index') }}">Orders</a><a href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a>
+<a href="{{ url_for('index') }}">Orders</a><a href="{{ url_for('new_order') }}">New order</a><a href="{{ url_for('attendance_page') }}">Attendance</a><a href="{{ url_for('analytics_page') }}">Analytics</a>
 </nav></header>
 <div class="detail-toolbar"><a class="button" href="{{ url_for('index') }}">← Back to orders</a><a class="button primary-link" target="_blank" href="{{ url_for('receipt', order_id=order.id) }}">Print receipt</a></div>
 <section class="detail-hero card">
